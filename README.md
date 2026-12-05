@@ -52,5 +52,11 @@ npm install
 npm run dev
 ```
 
+Create a `.env` file inside `back-end` before starting the server:
+
+MONGODB_URI=your_mongodb_atlas_connection_string
+
+Use the team's MongoDB Atlas connection string.
+
 The server will be available at http://localhost:3000. To run it without automatic restarts, use `npm start` instead of `npm run dev`.
 
