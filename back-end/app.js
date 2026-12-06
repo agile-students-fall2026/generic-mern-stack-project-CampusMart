@@ -1,12 +1,16 @@
 const express = require("express")
 const bcrypt = require("bcryptjs")
 const multer = require("multer")
+const { body, validationResult } = require("express-validator")
 
-const app = express()
 const services = require("./services.json")
 const categories = require("./categories.json")
 const users = require("./users.json")
 const { SORT_OPTIONS, sortServices } = require("./serviceSort")
+
+const User = require("./models/User")
+
+const app = express()
 
 const path = require("path")
 
@@ -131,36 +135,37 @@ app.post("/api/services", upload.array("photos", 1), (req, res) => {
 })
 
 //Registration routes
-//Account store for now
-const accounts = new Map()
+const registrationRules = [
+    body("email")
+        .isString().withMessage("Enter an email address.").bail()
+        .trim()
+        .isEmail().withMessage("Enter a valid email address.").bail()
+        .matches(/\.edu$/i).withMessage("Enter a university .edu email address."),
+    body("password")
+        .isString().withMessage("Enter a password.").bail()
+        .custom(password => password.length >= 8 && !bcrypt.truncates(password))
+        .withMessage("Use at least 8 characters and at most 72 bytes for your password.")
+]
 
-app.post("/api/auth/register", async (req, res) => {
-    const { email, password } = req.body ?? {}
-
-    if (!email || !password || typeof email != "string" || typeof password != "string") {
-        return res.status(400).json({ error: "Enter an email and password." })
+app.post("/api/auth/register", registrationRules, async (req, res) => {
+    const errors = validationResult(req)
+    if (!errors.isEmpty()) {
+        return res.status(400).json({ error: errors.array()[0].msg })
     }
 
-    const normalizedEmail = email.trim().toLowerCase()
+    const { email, password } = req.body
 
-    if (!/\.edu$/.test(normalizedEmail)) {
-        return res.status(400).json({ error: "Enter a .edu email address." })
+    try{
+        const passwordHash = await bcrypt.hash(password, 10)
+        const user = await User.create({ email, passwordHash })
+        res.status(201).json({ user: { email: user.email } })
+    }catch(error){
+        if (error.code === 11000) {
+            return res.status(400).json({ error: "An account already exists for this email." })
+        }
+        return res.status(500).json({ error: "Could not create your account." })
     }
-
-    if (password.length < 8 || bcrypt.truncates(password)) {
-        return res.status(400).json({
-            error: "Use at least 8 characters and at most 72 bytes for your password."
-        })
-    }
-
-    const passwordHash = await bcrypt.hash(password, 10)
-
-    if (accounts.has(normalizedEmail)) {
-        return res.status(400).json({ error: "An account already exists for this email." })
-    }
-
-    accounts.set(normalizedEmail, passwordHash)
-    res.status(201).json({ user: { email: normalizedEmail } })
+    
 })
 
 //Login routes
@@ -174,21 +179,21 @@ app.post("/api/auth/login", async (req, res) => {
     }
 
     const normalizedEmail = email.trim().toLowerCase()
-    const passwordHash = accounts.get(normalizedEmail)
 
-    if (!accounts.has(normalizedEmail)){
-        res.status(401)
-        res.json({ error: "Invalid email or password"})
-        return
-    }
-    if (bcrypt.truncates(password) ||
-        !(await bcrypt.compare(password, passwordHash))) {
-        res.status(401)
-        res.json({ error: "Invalid email or password" })
-        return
-    }
+    try {
+        const user = await User.findOne({ email: normalizedEmail })
 
-    res.status(200).json({ user: { email: normalizedEmail } })
+        if (!user || bcrypt.truncates(password) ||
+            !(await bcrypt.compare(password, user.passwordHash))) {
+            res.status(401)
+            res.json({ error: "Invalid email or password" })
+            return
+        }
+
+        return res.status(200).json({ user: { email: user.email } })
+    } catch (error) {
+        return res.status(500).json({ error: "Could not log in." })
+    }
 })
 
 //Logout routes
