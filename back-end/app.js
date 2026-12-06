@@ -3,6 +3,12 @@ const bcrypt = require("bcryptjs")
 const multer = require("multer")
 const { body, validationResult } = require("express-validator")
 
+const cookieParser = require("cookie-parser")
+const jwt = require("jsonwebtoken")
+const passport = require("passport")
+const { jwtStrategy, sessionCookieName } = require("./config/jwt-config")
+const path = require("path")
+
 const services = require("./services.json")
 const categories = require("./categories.json")
 const users = require("./users.json")
@@ -12,7 +18,14 @@ const User = require("./models/User")
 
 const app = express()
 
-const path = require("path")
+const sessionSeconds = 60 * 60
+const sessionCookieOptions = {
+    httpOnly: true,
+    sameSite: "lax",
+    secure: process.env.NODE_ENV === "production",
+    path: "/api"
+}
+const requireAuth = passport.authenticate("jwt", { session: false })
 
 const storage = multer.diskStorage({
     destination: "uploads",
@@ -23,7 +36,13 @@ const storage = multer.diskStorage({
 
 const upload = multer({storage: storage})
 
+//make passport use jwt for authentication
+passport.use(jwtStrategy)
 app.use(express.json())
+app.use(cookieParser())
+//use passport middleware
+app.use(passport.initialize())
+
 app.use("/api/uploads", express.static("uploads"))
 
 app.get("/api/services", (req, res) => {
@@ -190,6 +209,21 @@ app.post("/api/auth/login", async (req, res) => {
             return
         }
 
+        const token = jwt.sign(
+            { email: user.email },
+            process.env.JWT_SECRET,
+            {
+                algorithm: "HS256",
+                subject: String(user._id),
+                expiresIn: sessionSeconds
+            }
+        )
+
+        res.cookie(sessionCookieName, token, {
+            ...sessionCookieOptions,
+            maxAge: sessionSeconds * 1000
+        })
+
         return res.status(200).json({ user: { email: user.email } })
     } catch (error) {
         return res.status(500).json({ error: "Could not log in." })
@@ -198,10 +232,16 @@ app.post("/api/auth/login", async (req, res) => {
 
 //Logout routes
 app.post("/api/auth/logout", (req, res) => {
-    res.status(200)
-    res.json({success: true})
-    return
+    res.clearCookie(sessionCookieName, sessionCookieOptions)
+    res.status(200).json({ success: true })
 })
+
+//check login session status
+app.get("/api/auth/me", requireAuth, (req, res) => {
+        res.set("Cache-Control", "no-store")
+        res.json({ user: { email: req.user.email } })
+    }
+)
 
 app.get("/api/categories", (req, res) => {
     res.json(categories)

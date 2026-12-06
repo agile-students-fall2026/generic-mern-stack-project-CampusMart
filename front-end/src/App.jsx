@@ -19,9 +19,22 @@ import BookingDetails from './pages/BookingDetails.jsx'
 import './App.css'
 
 function App() {
-  const [user, setUser] = useState(null)
+  const [user, setUser] = useState(undefined)
   const [profile, setProfile] = useState(null)
   const [services, setServices] = useState([])
+
+  useEffect(() => {
+    async function restoreUser() {
+      try {
+        const { data } = await axios.get("/api/auth/me")
+        setUser(data.user)
+      } catch {
+        setUser(null)
+      }
+    }
+
+    restoreUser()
+  }, [])
 
   useEffect(() => {
     async function getServices(){
@@ -29,13 +42,13 @@ function App() {
       setServices(response.data)
     }
     getServices()
-  }, [])
+  }, [user])
 
   useEffect(() => {
     axios.get("/api/profile/1")
       .then(response => setProfile(response.data))
       .catch(console.error)
-  }, [])
+  }, [user])
 
   const updateService = (id, changes) => {
     setServices(previous => previous.map(s => s.id === id ? { ...s, ...changes } : s))
@@ -47,7 +60,7 @@ function App() {
   const [bookings, setBookings] = useState([])
   useEffect(() => {
     axios.get('/api/bookings').then(response => setBookings(response.data)).catch(console.error)
-  }, [])
+  }, [user])
   async function addService(service) {
     const response = await axios.post("/api/services", service)
     const savedService = response.data
@@ -66,6 +79,10 @@ function App() {
     return response.data
   }
 
+  //while checking log in status
+  if (user === undefined) {
+    return <main className="page">Checking your session...</main>
+  }
   //not logged in
   if(!user){
     return (
