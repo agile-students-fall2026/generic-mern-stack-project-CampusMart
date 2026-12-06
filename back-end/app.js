@@ -1,9 +1,9 @@
 const express = require("express")
 const bcrypt = require("bcryptjs")
 const multer = require("multer")
+const Service = require("./Service")
 
 const app = express()
-const services = require("./services.json")
 const categories = require("./categories.json")
 const users = require("./users.json")
 const { SORT_OPTIONS, sortServices } = require("./serviceSort")
@@ -22,15 +22,16 @@ const upload = multer({storage: storage})
 app.use(express.json())
 app.use("/api/uploads", express.static("uploads"))
 
-app.get("/api/services", (req, res) => {
+app.get("/api/services", async(req, res) => {
     const { sort } = req.query
 
     if (sort !== undefined && !SORT_OPTIONS.includes(sort)) {
         return res.status(400).json({ error: `Sort must be one of: ${SORT_OPTIONS.join(", ")}` })
     }
-
     // res.send("CampusMart Server is Running!")
-    const serviceWithProviders = services.map(service => {
+
+    const databaseServices = await Service.find().lean()
+    const serviceWithProviders = databaseServices.map(service => {
         const user = users.find(user => user.id === service.userId)
 
         return {
@@ -76,7 +77,7 @@ app.put("/api/profile/:id", (req, res) => {
     res.json(profile)
 })
 
-app.post("/api/services", upload.array("photos", 1), (req, res) => {
+app.post("/api/services", upload.array("photos", 1), async (req, res) => {
     const newService = req.body
     
     if(req.is("multipart/form-data")) {
@@ -105,9 +106,11 @@ app.post("/api/services", upload.array("photos", 1), (req, res) => {
         return res.status(400).json({error: "Price should be a nonnegative number"})
     }
     
+    const databaseServices = await Service.find().lean()
+
     let nextId = 1
-    for (const service of services) {
-        if (service.id >= nextId) {
+    for (const service of databaseServices) {
+        if(service.id >= nextId){
             nextId = service.id + 1
         }
     }
@@ -125,8 +128,10 @@ app.post("/api/services", upload.array("photos", 1), (req, res) => {
     if (req.files && req.files.length > 0) {
         newService.workSample = "/api/uploads/" + req.files[0].filename
     }
-    services.push(newService)
-    res.json({...newService, provider: user.full_name})
+    const savedService = await Service.create(newService)
+    const responseService = savedService.toObject()
+    responseService.provider = user.full_name
+    res.json(responseService)
     // console.log(req.files)
 })
 
