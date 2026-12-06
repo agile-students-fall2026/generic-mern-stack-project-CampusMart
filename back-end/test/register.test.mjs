@@ -1,10 +1,21 @@
 import { expect } from "chai"
 import { request } from "chai-http"
+import { mockUsers } from "./helpers/mockUsers.mjs"
 import app from "../app.js"
 
 const password = "test-password"
 
 describe("POST /api/auth/register", () => {
+    let restoreUsers
+
+    before(() => {
+        restoreUsers = mockUsers()
+    })
+
+    after(() => {
+        restoreUsers?.()
+    })
+    
     it("accepts a .edu email", async () => {
         const response = await request.execute(app)
             .post("/api/auth/register")
