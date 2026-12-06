@@ -8,13 +8,22 @@ const password = "test-password"
 
 describe("POST /api/auth/login", () => {
     let restoreUsers
+    let previousSecret
 
     before(() => {
+        previousSecret = process.env.JWT_SECRET
+        process.env.JWT_SECRET = "campusmart-test-secret"
         restoreUsers = mockUsers()
     })
 
     after(() => {
         restoreUsers?.()
+
+        if (previousSecret === undefined) {
+            delete process.env.JWT_SECRET
+        } else {
+            process.env.JWT_SECRET = previousSecret
+        }
     })
     
     before(async () => {
