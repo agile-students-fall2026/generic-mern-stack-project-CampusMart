@@ -278,4 +278,27 @@ app.get("/api/categories", (req, res) => {
 
 app.use("/api/bookings", require("./bookingRoutes"))
 
+// unknown API routes get a JSON error instead of the default HTML page
+app.use("/api", (req, res) => {
+    res.status(404).json({ error: "Not found" })
+})
+
+// errors thrown in any route, such as a lost database connection, become a JSON error without internal details
+app.use((error, req, res, next) => {
+    if (res.headersSent) {
+        return next(error)
+    }
+
+    if (error instanceof multer.MulterError) {
+        return res.status(400).json({ error: "Could not upload the photo" })
+    }
+
+    if (error.type === "entity.parse.failed") {
+        return res.status(400).json({ error: "Request body is not valid JSON" })
+    }
+
+    console.error(error)
+    res.status(500).json({ error: "Something went wrong on our end. Please try again." })
+})
+
 module.exports = app
