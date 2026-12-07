@@ -30,7 +30,7 @@ export default function Profile(props) {
         </button>
       </header>
       <h1>{profile1["full_name"]}</h1>
-      <img src={profile1["profile_picture"]}></img>
+      <img className="profile-photo" src={profile1["profile_picture"]} alt="Profile" />
       <h3>{profile1["university"]}</h3>
       <p>{profile1["email"]}</p>
       <p>{profile1["bio"]}</p>

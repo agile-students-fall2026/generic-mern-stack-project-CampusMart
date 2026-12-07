@@ -1,6 +1,8 @@
 const express = require("express")
 const passport = require("passport")
 const { body, matchedData, validationResult } = require("express-validator")
+const multer = require("multer")
+const { randomUUID } = require("node:crypto")
 const Profile = require("./models/Profile")
 
 const router = express.Router()
@@ -46,6 +48,25 @@ router.get("/me/services", requireAuth, async (req, res) => {
     }
 })
 
+const photoTypes = { "image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp" }
+
+const upload = multer({
+    storage: multer.diskStorage({
+        destination: "uploads",
+        filename: (req, file, cb) => cb(null, randomUUID() + photoTypes[file.mimetype])
+    }),
+    limits: { fileSize: 5 * 1024 * 1024 },
+    fileFilter: (req, file, cb) =>
+        photoTypes[file.mimetype] ? cb(null, true) : cb(new Error("Unsupported photo type"))
+}).single("photo")
+
+function uploadPhoto(req, res, next) {
+    upload(req, res, error => {
+        if (error) return res.status(400).json({ error: "Upload a JPG, PNG or WebP photo under 5 MB." })
+        next()
+    })
+}
+
 const profileRules = [
     body("full_name").optional()
         .isString().withMessage("Full name must be text.").bail()
@@ -58,7 +79,7 @@ const profileRules = [
         .trim().isLength({ max: 500 }).withMessage("Keep your bio to 500 characters.")
 ]
 
-router.patch("/me", requireAuth, profileRules, async (req, res) => {
+router.patch("/me", requireAuth, uploadPhoto, profileRules, async (req, res) => {
     const errors = validationResult(req)
     if (!errors.isEmpty()) {
         return res.status(400).json({ error: errors.array()[0].msg })
@@ -66,6 +87,7 @@ router.patch("/me", requireAuth, profileRules, async (req, res) => {
 
     // only contains the fields listed in profileRules
     const changes = matchedData(req, { locations: ["body"] })
+    if (req.file) changes.profile_picture = "/api/uploads/" + req.file.filename
     if (Object.keys(changes).length === 0) {
         return res.status(400).json({ error: "No profile changes were sent." })
     }
