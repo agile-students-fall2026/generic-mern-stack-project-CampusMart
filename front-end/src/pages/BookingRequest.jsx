@@ -3,7 +3,7 @@ import axios from 'axios'
 import { Link, useNavigate, useParams } from 'react-router'
 import './Booking.css'
 
-export default function BookingRequest({ bookings = [], addBooking, updateBooking, services = [] }) {
+export default function BookingRequest({ bookings = [], addBooking, updateBooking, services = [], profile }) {
   const { serviceId, bookingId } = useParams()
   const previous = bookings.find(b => b.id === bookingId)
   const service = services.find(s => String(s.id) === (previous?.serviceId || serviceId))
@@ -35,6 +35,8 @@ export default function BookingRequest({ bookings = [], addBooking, updateBookin
   }, [date, service?.id, previous?.id])
   if (bookingId && (!previous || !['requested', 'confirmed'].includes(previous.status) || new Date(`${previous.date}T${previous.time}`).getTime() <= Date.now())) return <p>This booking cannot be rescheduled.</p>
   if (!service) return <p>Service not found.</p>
+  if (!bookingId && !profile) return <p>Loading profile...</p>
+  if (!bookingId && String(service.userId) === String(profile.id)) return <p>You cannot request your own service.</p>
   async function submit(e) {
     e.preventDefault()
     setError('')

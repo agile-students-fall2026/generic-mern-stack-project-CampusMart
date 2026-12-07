@@ -1,7 +1,7 @@
 import { Link, useParams } from 'react-router'
 import './Booking.css'
 
-export default function ServiceDetails({ services }) {
+export default function ServiceDetails({ services, profile }) {
   const { serviceId } = useParams()
   const service = services.find(s => String(s.id) === serviceId)
   if (!service) return <p>Service not found.</p>
@@ -11,6 +11,6 @@ export default function ServiceDetails({ services }) {
     <img className="booking-hero" src={service.workSample || `https://picsum.photos/seed/${service.id}/900/550`} alt={service.title} />
     <h2>About this service</h2><p>{service.description || `${service.title} offered by ${service.provider}.`}</p>
     <h2>Availability</h2><p>Contact the provider to confirm availability.</p>
-    <Link className="booking-button primary" to={`/services/${service.id}/request`}>Request booking</Link>
+    {!profile ? <p>Loading profile...</p> : String(service.userId) === String(profile.id) ? <p>This is your own service.</p> : <Link className="booking-button primary" to={`/services/${service.id}/request`}>Request booking</Link>}
   </div>
 }
