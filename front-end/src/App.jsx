@@ -45,9 +45,13 @@ function App() {
   }, [user])
 
   useEffect(() => {
-    axios.get("/api/profile/1")
-      .then(response => setProfile(response.data))
+    if (!user) return
+    let ignore = false
+    axios.get("/api/profile/me")
+      .then(response => { if (!ignore) setProfile(response.data) })
       .catch(console.error)
+    // clear the old profile on logout
+    return () => { ignore = true; setProfile(null) }
   }, [user])
 
   const updateService = (id, changes) => {

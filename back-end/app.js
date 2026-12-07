@@ -9,10 +9,11 @@ const passport = require("passport")
 const { jwtStrategy, sessionCookieName } = require("./config/jwt-config")
 const path = require("path")
 const categories = require("./categories.json")
-const users = require("./users.json")
 const { SORT_OPTIONS, sortServices } = require("./serviceSort")
 
 const User = require("./models/User")
+
+const Profile = require("./models/Profile")
 
 const app = express()
 
@@ -52,8 +53,9 @@ app.get("/api/services", async(req, res) => {
     // res.send("CampusMart Server is Running!")
 
     const databaseServices = await Service.find().lean()
+    const profiles = await Profile.find().lean()
     const serviceWithProviders = databaseServices.map(service => {
-        const user = users.find(user => user.id === service.userId)
+        const user = profiles.find(profile => profile.id === service.userId)
 
         return {
             ...service,
@@ -63,40 +65,7 @@ app.get("/api/services", async(req, res) => {
     res.json(sort ? sortServices(serviceWithProviders, sort) : serviceWithProviders)
 })
 
-app.get("/api/profile/:id", (req, res) => {
-    const id = Number(req.params.id)
-    const profile = users.find(p => p.id === id)
-    
-    if (!profile) {
-        return res.status(404).json({ error: "Profile not found"})
-    }
-
-    res.json(profile)
-})
-
-app.put("/api/profile/:id", (req, res) => {
-    const body = req.body ?? {}
-    const id = Number(req.params.id)
-    const profile = users.find(p => p.id === id)
-
-    if (!profile) {
-        return res.status(404).json({ error: "Profile not found"})
-    }
-
-    if (!Object.hasOwn(body, "full_name") || typeof body.full_name  !== "string"
-        || body.full_name.trim() === "" || !Object.hasOwn(body, "email")
-        || typeof body.email !== "string" || !body.email.includes("@")) {
-        return res.status(400).json({ error: "Profile has missing/invalid fields"})       
-    }
-
-    profile.full_name = body.full_name
-    if (body.bio !== undefined) profile["bio"] = body["bio"]
-    if (body.university !== undefined) profile["university"] = body["university"]
-    if (body.email !== undefined) profile["email"] = body["email"]
-    if (body.profile_picture !== undefined) profile["profile_picture"] = body["profile_picture"]
-
-    res.json(profile)
-})
+app.use("/api/profile", require("./profileRoutes"))
 
 app.post("/api/services", upload.array("photos", 1), async (req, res) => {
     const newService = req.body
@@ -117,7 +86,8 @@ app.post("/api/services", upload.array("photos", 1), async (req, res) => {
         return res.status(400).json({error: "Category does not exist"})
     }
 
-    const user = users.find(user => user.id === newService.userId)
+    const user = Number.isInteger(newService.userId)
+    && await Profile.findOne({ id: newService.userId })
 
     if(!user) {
         return res.status(400).json({error: "User does not exist"})

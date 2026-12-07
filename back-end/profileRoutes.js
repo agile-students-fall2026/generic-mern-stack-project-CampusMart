@@ -1,0 +1,75 @@
+const express = require("express")
+const passport = require("passport")
+const { body, matchedData, validationResult } = require("express-validator")
+const Profile = require("./models/Profile")
+
+const router = express.Router()
+const requireAuth = passport.authenticate("jwt", { session: false})
+
+async function findOrCreateProfile(user) {
+    for (let attempt = 0; attempt<5; attempt++) {
+        const existing = await Profile.findOne({ user: user.id})
+        if (existing) return existing
+
+        const last = await Profile.findOne().sort({ id: -1 })
+        try {
+            return await Profile.create({
+                id: last ? last.id + 1 : 1,
+                user: user.id,
+                full_name: user.email.split("@")[0],
+                email: user.email
+            })
+        } catch (error) {
+            if (error.code !== 11000) throw error
+        }
+    }
+    throw new Error("Could not create profile")
+}
+
+// /api/profile/me to get current user's profile
+router.get("/me", requireAuth, async (req, res) => {
+    try {
+        res.json(await findOrCreateProfile(req.user))
+    } catch {
+        res.status(500).json({ error: "Could not load your profile." })
+    }
+})
+
+const profileRules = [
+    body("full_name").optional()
+        .isString().withMessage("Full name must be text.").bail()
+        .trim().isLength({min: 1, max: 100}).withMessage("Enter a name of up to 100 characters."),
+    body("university").optional()
+        .isString().withMessage("University must be text.").bail()
+        .trim().isLength({ min: 1, max: 100 }).withMessage("Enter a university of up to 100 characters."),
+    body("bio").optional()
+        .isString().withMessage("Bio must be text.").bail()
+        .trim().isLength({ max: 500 }).withMessage("Keep your bio to 500 characters.")
+]
+
+router.patch("/me", requireAuth, profileRules, async (req, res) => {
+    const errors = validationResult(req)
+    if (!errors.isEmpty()) {
+        return res.status(400).json({ error: errors.array()[0].msg })
+    }
+
+    // only contains the fields listed in profileRules
+    const changes = matchedData(req, { locations: ["body"] })
+    if (Object.keys(changes).length === 0) {
+        return res.status(400).json({ error: "No profile changes were sent." })
+    }
+
+    try {
+        const profile = await Profile.findOneAndUpdate(
+            { user: req.user.id },
+            { $set: changes },
+            { returnDocument: "after", runValidators: true }
+        )
+        if (!profile) return res.status(404).json({ error: "Profile not found." })
+        res.json(profile)
+    } catch {
+        res.status(500).json({ error: "Could not save your profile." })
+    }
+})
+
+module.exports = router
