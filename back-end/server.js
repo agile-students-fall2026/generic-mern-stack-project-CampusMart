@@ -4,6 +4,7 @@ const mongoose = require("mongoose")
 const app = require("./app")
 const Service = require("./Service")
 const Booking = require("./models/Booking")
+const Profile = require("./models/Profile")
 
 const port = 3000
 
@@ -13,6 +14,7 @@ async function startServer(){
         // console.log("Connected to MongoDB")
         await Service.init()
         await Booking.init()
+        await Profile.init()
         // console.log("Service index ready")
         console.log("Connected to MongoDB")
 
