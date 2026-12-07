@@ -11,13 +11,18 @@ const timeLabel = value => `${String(Math.floor(value / 60)).padStart(2, '0')}:$
 const validServiceId = id => (typeof id === 'string' && /^\d+$/.test(id) || typeof id === 'number') && Number.isSafeInteger(Number(id)) && Number(id) > 0
 const getService = id => validServiceId(id) ? Service.findOne({ id: Number(id) }) : null
 const validTime = value => typeof value === 'string' && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value)
+const isFuture = (date, time) => {
+  const parts = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date())
+  const part = type => parts.find(p => p.type === type).value
+  return `${date}T${time}` > `${part('year')}-${part('month')}-${part('day')}T${part('hour')}:${part('minute')}`
+}
 const offeredSlots = (service, date) => {
   if (!service || service.status !== 'Active' || !service.availability) return []
   const { days, startTime, endTime } = service.availability
   if (!Array.isArray(days) || !days.includes(weekdays[new Date(`${date}T00:00:00Z`).getUTCDay()])) return []
   if (!validTime(startTime) || !validTime(endTime)) return []
   const slots = []
-  for (let t = minutes(startTime); t + 30 <= minutes(endTime); t += 30) slots.push(timeLabel(t))
+  for (let t = minutes(startTime); t + 30 <= minutes(endTime); t += 30) if (isFuture(date, timeLabel(t))) slots.push(timeLabel(t))
   return slots
 }
 // Persist provider availability through the existing Edit Listing endpoint.
@@ -76,7 +81,7 @@ router.patch('/:id', async (req, res) => {
   if (!keys.length || keys.some(key => !['date', 'time', 'notes', 'status'].includes(key))) {
     return res.status(400).json({ error: 'Unsupported booking update.' })
   }
-  if (!editable.includes(booking.status)) return res.status(409).json({ error: 'This booking cannot be changed.' })
+  if (!editable.includes(booking.status) || !isFuture(booking.date, booking.time)) return res.status(409).json({ error: 'This booking cannot be changed.' })
   if (changes.status !== undefined && !validStatuses.includes(changes.status)) return res.status(400).json({ error: 'Invalid status.' })
   if (changes.date !== undefined && (typeof changes.date !== 'string' || !isValidDate(changes.date))) return res.status(400).json({ error: 'Invalid date.' })
   if (changes.time !== undefined && !validTime(changes.time)) return res.status(400).json({ error: 'Invalid time.' })
