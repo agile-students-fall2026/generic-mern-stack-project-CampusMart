@@ -15,6 +15,7 @@ import Bookings from './pages/Bookings.jsx'
 import Login from './pages/Login.jsx'
 import Register from './pages/Register.jsx'
 import BookingDetails from './pages/BookingDetails.jsx'
+import ProviderProfile from './pages/ProviderProfile.jsx'
 // import initialServices from './services.json'
 import './App.css'
 
@@ -121,8 +122,11 @@ function App() {
             <Route path="/bookings/:bookingId" element={<BookingDetails bookings={bookings} updateBooking={updateBooking} services={services} />} />
             <Route path="/bookings/:bookingId/reschedule" element={<BookingRequest bookings={bookings} updateBooking={updateBooking} services={services} />} />
 
+            {/* Provider page */}
+            <Route path="/providers/:id" element={<ProviderProfile services={services} />} />
+
             {/* Profile page */}
-            <Route path="/profile" element={profile ? <Profile setUser={setUser} profile={profile} services={services}/> : <p>Loading...</p>} />
+            <Route path="/profile" element={profile ? <Profile setUser={setUser} profile={profile}/> : <p>Loading...</p>} />
             <Route path="/profile/edit" element={profile ? <EditProfile profile={profile} setProfile={setProfile}/> : <p>Loading...</p>}/>
             <Route path="/profile/services" element={profile ? <MyServices profile={profile} setProfile={setProfile} services={services} updateService={updateService} removeService={removeService}/> : <p>Loading...</p>}/>
             <Route path="/profile/services/:serviceId/edit" element={profile ? <EditListing profile={profile} services={services} updateService={updateService} removeService={removeService}/> : <p>Loading...</p>}/>

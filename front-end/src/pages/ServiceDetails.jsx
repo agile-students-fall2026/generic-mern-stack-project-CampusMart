@@ -7,7 +7,7 @@ export default function ServiceDetails({ services }) {
   if (!service) return <p>Service not found.</p>
   return <div className="booking-content">
     <h1>{service.title}</h1><h2>${service.price} / {service.priceUnit}</h2>
-    <p>{service.provider} · {service.category}</p>
+    <p><Link to={`/providers/${service.userId}`}>{service.provider}</Link> · {service.category}</p>
     <img className="booking-hero" src={service.workSample || `https://picsum.photos/seed/${service.id}/900/550`} alt={service.title} />
     <h2>About this service</h2><p>{service.description || `${service.title} offered by ${service.provider}.`}</p>
     <h2>Availability</h2><p>Contact the provider to confirm availability.</p>
