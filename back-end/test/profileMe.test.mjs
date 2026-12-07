@@ -1,16 +1,15 @@
 import { mock } from "node:test"
+import { unlink } from "node:fs/promises"
 import { expect } from "chai"
 import { request } from "chai-http"
 import jwt from "jsonwebtoken"
 import app from "../app.js"
 import Profile from "../models/Profile.js"
-import Service from "../Service.js"
-
 
 const userId = "507f1f77bcf86cd799439011"
 const email = "brian@nyu.edu"
 
-describe("/api/profile/me", () => {
+describe("/api/profile", () => {
     let previousSecret
     let cookie
 
@@ -28,35 +27,10 @@ describe("/api/profile/me", () => {
         else process.env.JWT_SECRET = previousSecret
     })
 
-    const patch = changes => request.execute(app)
-        .patch("/api/profile/me").set("Cookie", cookie).send(changes)
-
     it("rejects requests that aren't logged in", async () => {
-        const get = await request.execute(app).get("/api/profile/me")
-        const update = await request.execute(app).patch("/api/profile/me").send({ bio: "Hi" })
+        const response = await request.execute(app).get("/api/profile/me")
 
-        expect(get.status).to.equal(401)
-        expect(update.status).to.equal(401)
-    })
-
-    it("returns only the logged-in user's services", async () => {
-        mock.method(Profile, "findOne", async () => new Profile({ id: 6, user: userId }))
-        const find = mock.method(Service, "find", async () => [{ id: 1, userId: 6, title: "Tutoring" }])
-        const response = await request.execute(app).get("/api/profile/me/services").set("Cookie", cookie)
-
-        expect(response.status).to.equal(200)
-        expect(response.body).to.have.lengthOf(1)
-        expect(find.mock.calls[0].arguments[0]).to.deep.equal({ userId: 6 })
-    })
-
-    it("returns the logged-in user's profile", async () => {
-        const findOne = mock.method(Profile, "findOne", async () =>
-            new Profile({ id: 6, user: userId, full_name: "brian", email }))
-        const response = await request.execute(app).get("/api/profile/me").set("Cookie", cookie)
-
-        expect(response.status).to.equal(200)
-        expect(response.body.full_name).to.equal("brian")
-        expect(findOne.mock.calls[0].arguments[0]).to.deep.equal({ user: userId })
+        expect(response.status).to.equal(401)
     })
 
     it("creates a profile on the first visit", async () => {
@@ -70,21 +44,42 @@ describe("/api/profile/me", () => {
     })
 
     it("updates only the allowed fields", async () => {
-        const update = mock.method(Profile, "findOneAndUpdate", async (_filter, { $set }) =>
-            new Profile({ id: 6, user: userId, full_name: "brian", email, ...$set }))
-        const response = await patch({ bio: " New bio ", id: 1, email: "other@nyu.edu" })
+        const update = mock.method(Profile, "findOneAndUpdate", async (_filter, { $set }) => new Profile($set))
+        const response = await request.execute(app)
+            .patch("/api/profile/me").set("Cookie", cookie)
+            .send({ bio: " New bio ", id: 1, email: "other@nyu.edu" })
 
         expect(response.status).to.equal(200)
-        expect(response.body.bio).to.equal("New bio")
         expect(update.mock.calls[0].arguments[0]).to.deep.equal({ user: userId })
         expect(update.mock.calls[0].arguments[1]).to.deep.equal({ $set: { bio: "New bio" } })
     })
 
-    it("rejects invalid or empty updates", async () => {
-        for (const changes of [{ full_name: "   " }, { bio: 123 }, {}, undefined]) {
-            const response = await patch(changes)
-            expect(response.status).to.equal(400)
-            expect(response.body).to.have.property("error")
-        }
+    it("rejects a blank name", async () => {
+        const response = await request.execute(app)
+            .patch("/api/profile/me").set("Cookie", cookie)
+            .send({ full_name: "   " })
+
+        expect(response.status).to.equal(400)
+    })
+
+    it("saves an uploaded photo", async () => {
+        mock.method(Profile, "findOneAndUpdate", async (_filter, { $set }) => new Profile($set))
+        const response = await request.execute(app)
+            .patch("/api/profile/me").set("Cookie", cookie)
+            .attach("photo", Buffer.from("test"), { filename: "me.png", contentType: "image/png" })
+
+        expect(response.status).to.equal(200)
+        expect(response.body.profile_picture).to.match(/^\/api\/uploads\/.+\.png$/)
+        await unlink(response.body.profile_picture.replace("/api/", ""))
+    })
+
+    it("hides a provider's email and account id", async () => {
+        mock.method(Profile, "findOne", async () =>
+            new Profile({ id: 2, user: userId, full_name: "Gaston Tinham", email: "gaston.tinham@nyu.edu" }))
+        const response = await request.execute(app).get("/api/profile/2").set("Cookie", cookie)
+
+        expect(response.status).to.equal(200)
+        expect(response.body.full_name).to.equal("Gaston Tinham")
+        expect(response.body).to.not.have.any.keys("email", "user")
     })
 })

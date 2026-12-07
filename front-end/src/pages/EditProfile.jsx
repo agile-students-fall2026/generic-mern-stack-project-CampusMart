@@ -11,16 +11,28 @@ export default function EditProfile(props) {
     const [fullName, setFullName] = useState(props.profile.full_name)
     const [bio, setBio] = useState(props.profile.bio)
     const [university, setUniversity] = useState(props.profile.university)
+    const [photo, setPhoto] = useState(null)
+    const [preview, setPreview] = useState(props.profile.profile_picture)
+
+    function handlePhotoChange(event) {
+        const file = event.target.files[0]
+        if (!file) return
+        setPhoto(file)
+        setPreview(URL.createObjectURL(file))
+    }
+    
     const [error, setError] = useState(null)
 
     async function handleSubmit(event) {
         event.preventDefault()
         try {
-            const response = await axios.patch("/api/profile/me", {
-                full_name: fullName.trim(),
-                bio: bio.trim(),
-                university: university.trim(),
-            })
+            const data = new FormData()
+            data.append("full_name", fullName.trim())
+            data.append("bio", bio.trim())
+            data.append("university", university.trim())
+            if (photo) data.append("photo", photo)
+
+            const response = await axios.patch("/api/profile/me", data)
             props.setProfile(response.data)
             navigate('/profile')
         } catch (err) {
@@ -33,7 +45,11 @@ export default function EditProfile(props) {
         <form className="edit-profile" onSubmit={handleSubmit}>
             <h1>Edit Profile</h1>
             {error && <p className="edit-profile-error">{error}</p>}
-            <img className="edit-profile-photo" src={props.profile.profile_picture} alt="Profile" />
+            <img className="profile-photo" src={preview} alt="Profile" />
+            <label className="profile-button">
+                Upload photo
+                <input type="file" accept="image/jpeg,image/png,image/webp" onChange={handlePhotoChange} hidden />
+            </label>
 
             <label className="edit-profile-field">
                 <span>Full name</span>

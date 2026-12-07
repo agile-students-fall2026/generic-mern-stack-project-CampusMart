@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { useParams } from 'react-router'
 import axios from 'axios'
 import ServiceCard from './ServiceCard'
+import './Profile.css'
 
 export default function ProviderProfile({ services }) {
   const { id } = useParams()
@@ -22,7 +23,7 @@ export default function ProviderProfile({ services }) {
   return (
     <>
       <h1>{provider.full_name}</h1>
-      <img src={provider.profile_picture} alt={provider.full_name} />
+      <img className="profile-photo" src={provider.profile_picture} alt={provider.full_name} />
       <h3>{provider.university}</h3>
       <h2>About</h2>
       <p>{provider.bio || 'No bio yet.'}</p>
