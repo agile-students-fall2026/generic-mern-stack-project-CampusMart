@@ -1,8 +1,19 @@
 import { expect } from "chai"
 import {request} from "chai-http"
+import { mockServices } from "./helpers/mockServices.mjs"
 import app from "../app.js"
 
 describe("GET /api/services", () => {
+    let restoreServices
+
+    before(() => {
+        restoreServices = mockServices()
+    })
+
+    after(() => {
+        restoreServices?.()
+    })
+
     it("returns a list of services", async () => {
     const response = await request.execute(app).get("/api/services")
 
@@ -13,6 +24,16 @@ describe("GET /api/services", () => {
 })
 
 describe("POST /api/services", () => {
+    let restoreServices
+
+    before(() => {
+        restoreServices = mockServices()
+    })
+
+    after(() => {
+        restoreServices?.()
+    })
+
     it("receives service data", async () => {
         const newService = {
             title: "Calculus tutoring",
