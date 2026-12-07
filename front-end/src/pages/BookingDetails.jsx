@@ -26,7 +26,7 @@ export default function BookingDetails({ bookings, updateBooking, services = [] 
     <img className="booking-hero" src={`https://picsum.photos/seed/provider-${booking.serviceId}/900/550`} alt="Placeholder provider" />
     <p>{service?.provider}</p>
     <h2>Your request</h2><p>{booking.notes || 'No additional notes.'}</p>
-    {['requested', 'confirmed'].includes(booking.status) && <>
+    {['requested', 'confirmed'].includes(booking.status) && new Date(`${booking.date}T${booking.time}`).getTime() > Date.now() && <>
       <Link className="booking-button" to={`/bookings/${booking.id}/reschedule`}>Reschedule booking</Link>
       <button className="booking-button danger" onClick={cancel}>Cancel booking</button>
     </>}

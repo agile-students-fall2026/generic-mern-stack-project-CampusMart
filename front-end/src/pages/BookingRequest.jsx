@@ -33,7 +33,7 @@ export default function BookingRequest({ bookings = [], addBooking, updateBookin
     }).finally(() => { if (active) setLoadingTimes(false) })
     return () => { active = false }
   }, [date, service?.id, previous?.id])
-  if (bookingId && (!previous || !['requested', 'confirmed'].includes(previous.status))) return <p>This booking cannot be rescheduled.</p>
+  if (bookingId && (!previous || !['requested', 'confirmed'].includes(previous.status) || new Date(`${previous.date}T${previous.time}`).getTime() <= Date.now())) return <p>This booking cannot be rescheduled.</p>
   if (!service) return <p>Service not found.</p>
   async function submit(e) {
     e.preventDefault()
