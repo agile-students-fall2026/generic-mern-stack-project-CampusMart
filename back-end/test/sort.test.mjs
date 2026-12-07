@@ -1,5 +1,6 @@
 import { expect } from "chai"
 import { request } from "chai-http"
+import { mockServices } from "./helpers/mockServices.mjs"
 import app from "../app.js"
 import { sortServices } from "../serviceSort.js"
 
@@ -10,6 +11,16 @@ async function getSortedServices(sort) {
 }
 
 describe("GET /api/services?sort", () => {
+    let restoreServices
+
+    before(() => {
+        restoreServices = mockServices()
+    })
+
+    after(() => {
+        restoreServices?.()
+    })
+
     it("sorts by price from low to high", async () => {
         const prices = (await getSortedServices("price-low")).map(service => service.price)
 
