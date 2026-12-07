@@ -111,6 +111,66 @@ describe("POST /api/services", () => {
         expect(response.body.userId).to.equal(1)
     })
 })
+describe("POST /api/services validation", () => {
+    let restoreServices
+    const validService = { title: "Guitar lessons", userId: 1, category: "Tutoring", price: 20, priceUnit: "hour" }
+    const post = service => request.execute(app).post("/api/services").send(service)
+
+    before(() => {
+        restoreServices = mockServices()
+    })
+
+    after(() => {
+        restoreServices?.()
+    })
+
+    it("trims the title and description before saving", async () => {
+        const response = await post({ ...validService, title: "  Guitar lessons  ", description: "  Beginners welcome " })
+
+        expect(response.status).to.equal(200)
+        expect(response.body.title).to.equal("Guitar lessons")
+        expect(response.body.description).to.equal("Beginners welcome")
+    })
+
+    it("ignores fields a seller is not allowed to set", async () => {
+        const response = await post({ ...validService, rating: 5, numReviews: 100, featured: true, status: "Paused", id: 1 })
+
+        expect(response.status).to.equal(200)
+        expect(response.body.rating).to.equal(null)
+        expect(response.body.numReviews).to.equal(0)
+        expect(response.body.featured).to.equal(false)
+        expect(response.body.status).to.equal("Active")
+        expect(response.body.id).to.not.equal(1)
+    })
+
+    it("rejects invalid listings with a readable error", async () => {
+        const invalidServices = [
+            { ...validService, title: "   " },
+            { ...validService, title: "a".repeat(101) },
+            { ...validService, title: ["Guitar", "lessons"] },
+            { ...validService, description: "a".repeat(1001) },
+            { ...validService, userId: "abc" },
+            { ...validService, userId: 1.5 },
+            { ...validService, price: "free" },
+            { ...validService, price: [10, 20] },
+            { ...validService, priceUnit: "month" }
+        ]
+
+        for (const service of invalidServices) {
+            const response = await post(service)
+            expect(response.status, JSON.stringify(service)).to.equal(400)
+            expect(response.body.error).to.be.a("string")
+        }
+    })
+
+    it("accepts a price of zero", async () => {
+        const response = await post({ ...validService, price: 0 })
+
+        expect(response.status).to.equal(200)
+        expect(response.body.price).to.equal(0)
+    })
+})
+
 describe("GET /api/services/:id", () => {
     let restoreServices
 

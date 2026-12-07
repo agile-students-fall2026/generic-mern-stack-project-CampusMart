@@ -115,36 +115,43 @@ app.get("/api/services/:id", async (req, res) => {
 
 app.use("/api/profile", require("./profileRoutes"))
 
-app.post("/api/services", upload.array("photos", 1), async (req, res) => {
-    const newService = req.body
-    
-    if(req.is("multipart/form-data")) {
-        newService.userId = Number(newService.userId)
+// checks a new listing before it is saved; works for both JSON and multipart form data
+const newServiceRules = [
+    body("title")
+        .isString().withMessage("Title is required").bail()
+        .trim()
+        .isLength({ min: 1, max: 100 }).withMessage("Title must be between 1 and 100 characters"),
+    body("description").optional()
+        .isString().withMessage("Description must be text").bail()
+        .trim()
+        .isLength({ max: 1000 }).withMessage("Description must be at most 1000 characters"),
+    body("category")
+        .isIn(categories).withMessage("Category does not exist"),
+    body("userId")
+        .isInt({ min: 1 }).withMessage("User does not exist").bail()
+        .toInt(),
+    body("price")
+        .not().isArray().withMessage("Price should be a nonnegative number").bail()
+        .isFloat({ min: 0 }).withMessage("Price should be a nonnegative number").bail()
+        .toFloat(),
+    body("priceUnit").optional({ values: "falsy" })
+        .isIn(["hour", "session", "item"]).withMessage("Price unit must be hour, session or item")
+]
 
-        if (typeof newService.price === "string" && newService.price.trim() !== ""){
-            newService.price = Number(newService.price)
-        }
+app.post("/api/services", upload.array("photos", 1), newServiceRules, async (req, res) => {
+    const errors = validationResult(req)
+    if (!errors.isEmpty()) {
+        return res.status(400).json({ error: errors.array()[0].msg })
     }
 
-    if (!newService.title){
-        return res.status(400).json({error: "Title is required"})
-    }
-
-    if (!categories.includes(newService.category)){
-        return res.status(400).json({error: "Category does not exist"})
-    }
-
-    const user = Number.isInteger(newService.userId)
-    && await Profile.findOne({ id: newService.userId })
+    // only keep the fields a seller is allowed to set, so a request cannot set its own rating or featured status
+    const newService = matchedData(req, { locations: ["body"] })
+    const user = await Profile.findOne({ id: newService.userId })
 
     if(!user) {
         return res.status(400).json({error: "User does not exist"})
     }
 
-    if (typeof newService.price !== "number" || newService.price < 0) {
-        return res.status(400).json({error: "Price should be a nonnegative number"})
-    }
-    
     const databaseServices = await Service.find().lean()
 
     let nextId = 1
@@ -159,6 +166,7 @@ app.post("/api/services", upload.array("photos", 1), async (req, res) => {
     newService.rating = null
     newService.status = "Active"
     newService.recent = true
+    newService.featured = false
     newService.availability = {
         days: [],
         startTime: "",
