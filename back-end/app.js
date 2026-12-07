@@ -65,6 +65,23 @@ app.get("/api/services", async(req, res) => {
     res.json(sort ? sortServices(serviceWithProviders, sort) : serviceWithProviders)
 })
 
+app.get("/api/services/:id", async (req, res) => {
+    const id = Number(req.params.id)
+
+    if (!Number.isInteger(id) || id < 1) {
+        return res.status(400).json({ error: "Service id must be a positive whole number" })
+    }
+
+    const service = await Service.findOne({ id }).lean()
+
+    if (!service) {
+        return res.status(404).json({ error: "Service not found" })
+    }
+
+    const profile = await Profile.findOne({ id: service.userId })
+    res.json({ ...service, provider: profile ? profile.full_name : service.provider })
+})
+
 app.use("/api/profile", require("./profileRoutes"))
 
 app.post("/api/services", upload.array("photos", 1), async (req, res) => {

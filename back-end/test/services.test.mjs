@@ -111,3 +111,36 @@ describe("POST /api/services", () => {
         expect(response.body.userId).to.equal(1)
     })
 })
+describe("GET /api/services/:id", () => {
+    let restoreServices
+
+    before(() => {
+        restoreServices = mockServices()
+    })
+
+    after(() => {
+        restoreServices?.()
+    })
+
+    it("returns one service with its provider name", async () => {
+        const response = await request.execute(app).get("/api/services/2")
+
+        expect(response.status).to.equal(200)
+        expect(response.body.id).to.equal(2)
+        expect(response.body.title).to.equal("Python programming tutoring")
+        expect(response.body.provider).to.be.a("string").and.not.equal("")
+    })
+
+    it("returns 404 for a service that does not exist", async () => {
+        const response = await request.execute(app).get("/api/services/9999")
+
+        expect(response.status).to.equal(404)
+    })
+
+    it("rejects an id that is not a positive whole number", async () => {
+        for (const id of ["abc", "0", "1.5"]) {
+            const response = await request.execute(app).get(`/api/services/${id}`)
+            expect(response.status).to.equal(400)
+        }
+    })
+})
