@@ -63,6 +63,83 @@ describe("GET /api/services?q", () => {
     })
 })
 
+describe("GET /api/services filters", () => {
+    let restoreServices
+
+    before(() => {
+        restoreServices = mockServices()
+    })
+
+    after(() => {
+        restoreServices?.()
+    })
+
+    it("filters by category", async () => {
+        const results = await search({ category: "Tutoring" })
+
+        expect(results).to.not.be.empty
+        expect(results.every(service => service.category === "Tutoring")).to.equal(true)
+    })
+
+    it("filters by price range, including the limits", async () => {
+        const results = await search({ minPrice: "15", maxPrice: "30" })
+
+        expect(results).to.not.be.empty
+        expect(results.every(service => service.price >= 15 && service.price <= 30)).to.equal(true)
+    })
+
+    it("filters by minimum rating and leaves out unrated listings", async () => {
+        const results = await search({ minRating: "4.5" })
+
+        expect(results).to.not.be.empty
+        expect(results.every(service => service.rating !== null && service.rating >= 4.5)).to.equal(true)
+    })
+
+    it("filters by day and time of day", async () => {
+        const results = await search({ day: "Tuesday", time: "afternoon" })
+
+        expect(results.map(service => service.title)).to.include("Python programming tutoring")
+        expect(results.every(service => service.availability.days.includes("Tuesday"))).to.equal(true)
+    })
+
+    it("combines filters with keyword search and sort", async () => {
+        const results = await search({ q: "tutoring", category: "Tutoring", maxPrice: "100", sort: "price-high" })
+        const prices = results.map(service => service.price)
+
+        expect(results.every(service => service.category === "Tutoring" && service.price <= 100)).to.equal(true)
+        expect(prices).to.deep.equal([...prices].sort((a, b) => b - a))
+    })
+
+    it("treats empty filter values as no filter", async () => {
+        const empty = { category: "", minPrice: "", maxPrice: "", minRating: "", day: "", time: "" }
+
+        expect(await search(empty)).to.have.lengthOf((await search({})).length)
+    })
+
+    it("rejects invalid filter values", async () => {
+        const invalidQueries = [
+            { category: "Cooking" },
+            { minPrice: "-5" },
+            { maxPrice: "cheap" },
+            { minPrice: "50", maxPrice: "10" },
+            { minRating: "6" },
+            { day: "Someday" },
+            { time: "midnight" }
+        ]
+
+        for (const repeated of ["category=Tutoring&category=Repairs", "minPrice=1&minPrice=2", "day=Monday&day=Friday"]) {
+            const response = await request.execute(app).get(`/api/services?${repeated}`)
+            expect(response.status, repeated).to.equal(400)
+        }
+
+        for (const query of invalidQueries) {
+            const response = await request.execute(app).get("/api/services").query(query)
+            expect(response.status, JSON.stringify(query)).to.equal(400)
+            expect(response.body.error).to.be.a("string")
+        }
+    })
+})
+
 describe("filterServices", () => {
     const listings = [
         { id: 1, title: "Dress alterations", provider: "Cody Aartsen", category: "Tailoring" },
@@ -72,6 +149,14 @@ describe("filterServices", () => {
     it("needs every word to match, in any field", () => {
         expect(filterServices(listings, { q: "gaston tutoring" }).map(service => service.id)).to.deep.equal([2])
         expect(filterServices(listings, { q: "gaston dress" })).to.deep.equal([])
+    })
+
+    it("only keeps listings whose hours overlap the time of day", () => {
+        const morning = { id: 3, title: "A", availability: { days: ["Monday"], startTime: "08:00", endTime: "11:00" } }
+        const noHours = { id: 4, title: "B", availability: { days: ["Monday"], startTime: "", endTime: "" } }
+
+        expect(filterServices([morning, noHours], { time: "morning" }).map(service => service.id)).to.deep.equal([3])
+        expect(filterServices([morning, noHours], { time: "evening" })).to.deep.equal([])
     })
 
     it("does not change the list it was given", () => {
