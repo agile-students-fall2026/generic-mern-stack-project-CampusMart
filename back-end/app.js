@@ -2,7 +2,7 @@ const express = require("express")
 const bcrypt = require("bcryptjs")
 const multer = require("multer")
 const Service = require("./Service")
-const { body, validationResult } = require("express-validator")
+const { body, query, matchedData, validationResult } = require("express-validator")
 const cookieParser = require("cookie-parser")
 const jwt = require("jsonwebtoken")
 const passport = require("passport")
@@ -10,7 +10,7 @@ const { jwtStrategy, sessionCookieName } = require("./config/jwt-config")
 const path = require("path")
 const categories = require("./categories.json")
 const { SORT_OPTIONS, sortServices } = require("./serviceSort")
-const { filterServices } = require("./serviceFilter")
+const { DAYS, TIMES_OF_DAY, filterServices } = require("./serviceFilter")
 
 const User = require("./models/User")
 
@@ -45,7 +45,32 @@ app.use(passport.initialize())
 
 app.use("/api/uploads", express.static("uploads"))
 
-app.get("/api/services", async(req, res) => {
+// optional filter for GET /api/services that can be given at most once; an empty value means "no filter"
+const filterQuery = fields => query(fields).optional({ values: "falsy" })
+    .not().isArray().withMessage("Each search filter can only be given once").bail()
+
+const serviceFilterRules = [
+    filterQuery("category")
+        .isIn(categories).withMessage("Category does not exist"),
+    filterQuery(["minPrice", "maxPrice"])
+        .isFloat({ min: 0 }).withMessage("Prices must be nonnegative numbers").toFloat(),
+    filterQuery("maxPrice")
+        .custom((maxPrice, { req }) => !req.query.minPrice || Number(maxPrice) >= Number(req.query.minPrice))
+        .withMessage("Maximum price must not be less than the minimum price"),
+    filterQuery("minRating")
+        .isFloat({ min: 0, max: 5 }).withMessage("Minimum rating must be between 0 and 5").toFloat(),
+    filterQuery("day")
+        .isIn(DAYS).withMessage(`Day must be one of: ${DAYS.join(", ")}`),
+    filterQuery("time")
+        .isIn(Object.keys(TIMES_OF_DAY)).withMessage(`Time must be one of: ${Object.keys(TIMES_OF_DAY).join(", ")}`)
+]
+
+app.get("/api/services", serviceFilterRules, async(req, res) => {
+    const errors = validationResult(req)
+    if (!errors.isEmpty()) {
+        return res.status(400).json({ error: errors.array()[0].msg })
+    }
+
     const { sort, q = "" } = req.query
 
     if (sort !== undefined && !SORT_OPTIONS.includes(sort)) {
@@ -67,7 +92,7 @@ app.get("/api/services", async(req, res) => {
             provider: user ? user.full_name: service.provider
         }
     })
-    const matchingServices = filterServices(serviceWithProviders, { q })
+    const matchingServices = filterServices(serviceWithProviders, { ...matchedData(req, { locations: ["query"] }), q })
     res.json(sort ? sortServices(matchingServices, sort) : matchingServices)
 })
 
