@@ -72,4 +72,23 @@ router.patch("/me", requireAuth, profileRules, async (req, res) => {
     }
 })
 
+// /api/profile/:id to view another user's public profile
+router.get("/:id", requireAuth, async (req, res) => {
+    const id = Number(req.params.id)
+    if (!Number.isInteger(id)) {
+        return res.status(404).json({ error: "Profile not found." })
+    }
+
+    try {
+        const profile = await Profile.findOne({ id })
+        if (!profile) return res.status(404).json({ error: "Profile not found." })
+
+        // only send public fields, so no email or account id
+        const { full_name, university, bio, profile_picture } = profile
+        res.json({ id, full_name, university, bio, profile_picture })
+    } catch {
+        res.status(500).json({ error: "Could not load this profile." })
+    }
+})
+
 module.exports = router
