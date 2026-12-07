@@ -10,6 +10,7 @@ const { jwtStrategy, sessionCookieName } = require("./config/jwt-config")
 const path = require("path")
 const categories = require("./categories.json")
 const { SORT_OPTIONS, sortServices } = require("./serviceSort")
+const { filterServices } = require("./serviceFilter")
 
 const User = require("./models/User")
 
@@ -45,10 +46,14 @@ app.use(passport.initialize())
 app.use("/api/uploads", express.static("uploads"))
 
 app.get("/api/services", async(req, res) => {
-    const { sort } = req.query
+    const { sort, q = "" } = req.query
 
     if (sort !== undefined && !SORT_OPTIONS.includes(sort)) {
         return res.status(400).json({ error: `Sort must be one of: ${SORT_OPTIONS.join(", ")}` })
+    }
+
+    if (typeof q !== "string" || q.length > 100) {
+        return res.status(400).json({ error: "Search keyword must be text of at most 100 characters" })
     }
     // res.send("CampusMart Server is Running!")
 
@@ -62,7 +67,8 @@ app.get("/api/services", async(req, res) => {
             provider: user ? user.full_name: service.provider
         }
     })
-    res.json(sort ? sortServices(serviceWithProviders, sort) : serviceWithProviders)
+    const matchingServices = filterServices(serviceWithProviders, { q })
+    res.json(sort ? sortServices(matchingServices, sort) : matchingServices)
 })
 
 app.get("/api/services/:id", async (req, res) => {
