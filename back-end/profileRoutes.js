@@ -6,6 +6,8 @@ const Profile = require("./models/Profile")
 const router = express.Router()
 const requireAuth = passport.authenticate("jwt", { session: false})
 
+const Service = require("./Service")
+
 async function findOrCreateProfile(user) {
     for (let attempt = 0; attempt<5; attempt++) {
         const existing = await Profile.findOne({ user: user.id})
@@ -32,6 +34,15 @@ router.get("/me", requireAuth, async (req, res) => {
         res.json(await findOrCreateProfile(req.user))
     } catch {
         res.status(500).json({ error: "Could not load your profile." })
+    }
+})
+
+router.get("/me/services", requireAuth, async (req, res) => {
+    try {
+        const profile = await findOrCreateProfile(req.user)
+        res.json(await Service.find({ userId: profile.id }))
+    } catch {
+        res.status(500).json({ error: "Could not load your services." })
     }
 })
 

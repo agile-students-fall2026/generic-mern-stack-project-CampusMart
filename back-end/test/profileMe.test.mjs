@@ -4,6 +4,8 @@ import { request } from "chai-http"
 import jwt from "jsonwebtoken"
 import app from "../app.js"
 import Profile from "../models/Profile.js"
+import Service from "../Service.js"
+
 
 const userId = "507f1f77bcf86cd799439011"
 const email = "brian@nyu.edu"
@@ -35,6 +37,16 @@ describe("/api/profile/me", () => {
 
         expect(get.status).to.equal(401)
         expect(update.status).to.equal(401)
+    })
+
+    it("returns only the logged-in user's services", async () => {
+        mock.method(Profile, "findOne", async () => new Profile({ id: 6, user: userId }))
+        const find = mock.method(Service, "find", async () => [{ id: 1, userId: 6, title: "Tutoring" }])
+        const response = await request.execute(app).get("/api/profile/me/services").set("Cookie", cookie)
+
+        expect(response.status).to.equal(200)
+        expect(response.body).to.have.lengthOf(1)
+        expect(find.mock.calls[0].arguments[0]).to.deep.equal({ userId: 6 })
     })
 
     it("returns the logged-in user's profile", async () => {
