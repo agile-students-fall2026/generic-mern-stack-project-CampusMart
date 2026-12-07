@@ -5,7 +5,9 @@ import './Booking.css'
 
 export default function Bookings({ bookings, services = [] }) {
   const [period, setPeriod] = useState('upcoming')
-  const visible = bookings.filter(b => period === 'upcoming' ? ['requested', 'confirmed'].includes(b.status) : ['completed', 'cancelled'].includes(b.status))
+  const now = Date.now()
+  const isUpcoming = b => ['requested', 'confirmed'].includes(b.status) && new Date(`${b.date}T${b.time}`).getTime() > now
+  const visible = bookings.filter(b => period === 'upcoming' ? isUpcoming(b) : !isUpcoming(b))
   return (
   <>
   <Header />
