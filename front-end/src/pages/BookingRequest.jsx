@@ -10,29 +10,34 @@ export default function BookingRequest({ bookings = [], addBooking, updateBookin
   const navigate = useNavigate()
   const [date, setDate] = useState(previous?.date || '')
   const [time, setTime] = useState(previous?.time || '')
-  const [availableTimes, setAvailableTimes] = useState([])
-  const [loadingTimes, setLoadingTimes] = useState(false)
+  // the slots last loaded, tagged with the service, date and booking they were loaded for
+  const [loadedTimes, setLoadedTimes] = useState({ key: null, slots: [] })
   const [notes, setNotes] = useState(previous?.notes || '')
   const [showTimes, setShowTimes] = useState(false)
   const [error, setError] = useState('')
   const availableDays = service?.availability?.days || []
   const weekdayFor = value => ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][new Date(`${value}T00:00:00Z`).getUTCDay()]
   const isOfferedDay = value => value && availableDays.includes(weekdayFor(value))
+  const requestServiceId = service?.id
+  const previousId = previous?.id
+  // which slots the form needs right now, or null when the chosen day isn't offered
+  const timesKey = date && service && isOfferedDay(date) ? `${requestServiceId}|${date}|${previousId ?? ''}` : null
+  const availableTimes = timesKey !== null && loadedTimes.key === timesKey ? loadedTimes.slots : []
+  const loadingTimes = timesKey !== null && loadedTimes.key !== timesKey
   useEffect(() => {
-    if (!date || !service || !isOfferedDay(date)) { setAvailableTimes([]); return }
+    if (timesKey === null) return
     let active = true
-    setLoadingTimes(true)
     axios.get('/api/bookings/availability', { params: {
-      serviceId: service.id, date, ...(previous ? { excludeBookingId: previous.id } : {})
+      serviceId: requestServiceId, date, ...(previousId ? { excludeBookingId: previousId } : {})
     } }).then(response => {
       if (!active) return
-      setAvailableTimes(response.data.slots)
+      setLoadedTimes({ key: timesKey, slots: response.data.slots })
       setTime(current => response.data.slots.includes(current) ? current : '')
     }).catch(() => {
-      if (active) { setAvailableTimes([]); setError('Unable to load available times.') }
-    }).finally(() => { if (active) setLoadingTimes(false) })
+      if (active) { setLoadedTimes({ key: timesKey, slots: [] }); setError('Unable to load available times.') }
+    })
     return () => { active = false }
-  }, [date, service?.id, previous?.id])
+  }, [timesKey, requestServiceId, date, previousId])
   if (bookingId && (!previous || !['requested', 'confirmed'].includes(previous.status))) return <p>This booking cannot be rescheduled.</p>
   if (!service) return <p>Service not found.</p>
   async function submit(e) {
