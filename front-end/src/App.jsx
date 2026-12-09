@@ -14,6 +14,8 @@ import BookingRequest from './pages/BookingRequest.jsx'
 import Bookings from './pages/Bookings.jsx'
 import Login from './pages/Login.jsx'
 import Register from './pages/Register.jsx'
+import ForgotPassword from './pages/ForgotPassword.jsx'
+import ResetPassword from './pages/ResetPassword.jsx'
 import BookingDetails from './pages/BookingDetails.jsx'
 import ProviderProfile from './pages/ProviderProfile.jsx'
 // import initialServices from './services.json'
@@ -97,6 +99,10 @@ function App() {
 
           <Route path="/register" element={<Register />} />
 
+          <Route path="/forgot-password" element={<ForgotPassword />} />
+
+          <Route path="/reset-password" element={<ResetPassword />} />
+
           <Route path="*" element={<Navigate to="/login" replace />} />
         </Routes>
       </main>
@@ -135,6 +141,9 @@ function App() {
             {/* Other */}
             <Route path="/login" element={<Navigate to="/" replace />}/>
             <Route path="/register" element={<Navigate to="/" replace />}/>
+            <Route path="/forgot-password" element={<Navigate to="/" replace />}/>
+            {/* a reset link from an email still works while logged in */}
+            <Route path="/reset-password" element={<ResetPassword />}/>
             <Route path="*" element={<h1>Page not found</h1>}/>
           </Routes>
         </main>
