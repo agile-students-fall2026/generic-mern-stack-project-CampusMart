@@ -46,6 +46,10 @@ export default function Login({ setUser }) {
           />
         </label>
 
+        <p className="login-forgot">
+          <Link to="/forgot-password">Forgot password?</Link>
+        </p>
+
         {error && <p className="error">{error}</p>}
         <button type="submit">Log In</button>
       </form>

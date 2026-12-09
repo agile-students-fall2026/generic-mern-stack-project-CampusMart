@@ -42,3 +42,12 @@
 .error {
     color: #b91c1c;
 }
+.success {
+    color: #166534;
+}
+
+.login-forgot {
+    margin: -4px 0 12px;
+    text-align: right;
+    font-size: 0.9em;
+}
