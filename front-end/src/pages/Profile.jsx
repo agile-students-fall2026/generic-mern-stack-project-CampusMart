@@ -3,13 +3,18 @@ import { Link } from 'react-router'
 import axios from "axios"
 import './Profile.css'
 import './Header.css'
-
-
+import { useEffect, useState } from 'react'
 
 export default function Profile(props) {
   const profile1 = props.profile
-  const userServices = props.services.filter(service => service.userId === profile1.id)
+  const [userServices, setUserServices] = useState([])
   const numListings = userServices.length
+
+  useEffect(() => {
+    axios.get("/api/profile/me/services")
+      .then(response => setUserServices(response.data))
+      .catch(console.error)
+  }, [])
 
   async function handleLogOut(){
     await axios.post("/api/auth/logout")
@@ -25,7 +30,7 @@ export default function Profile(props) {
         </button>
       </header>
       <h1>{profile1["full_name"]}</h1>
-      <img src={profile1["profile_picture"]}></img>
+      <img className="profile-photo" src={profile1["profile_picture"]} alt="Profile" />
       <h3>{profile1["university"]}</h3>
       <p>{profile1["email"]}</p>
       <p>{profile1["bio"]}</p>
