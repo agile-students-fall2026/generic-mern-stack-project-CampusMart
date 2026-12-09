@@ -209,6 +209,9 @@ app.post("/api/auth/logout", (req, res) => {
     res.status(200).json({ success: true })
 })
 
+//Forgot password and reset password routes
+app.use("/api/auth", require("./passwordResetRoutes"))
+
 //check login session status
 app.get("/api/auth/me", requireAuth, (req, res) => {
         res.set("Cache-Control", "no-store")
