@@ -2,7 +2,7 @@ const express = require("express")
 const bcrypt = require("bcryptjs")
 const multer = require("multer")
 const Service = require("./Service")
-const { body, validationResult } = require("express-validator")
+const { body, query, matchedData, validationResult } = require("express-validator")
 const cookieParser = require("cookie-parser")
 const jwt = require("jsonwebtoken")
 const passport = require("passport")
@@ -10,6 +10,7 @@ const { jwtStrategy, sessionCookieName } = require("./config/jwt-config")
 const path = require("path")
 const categories = require("./categories.json")
 const { SORT_OPTIONS, sortServices } = require("./serviceSort")
+const { DAYS, TIMES_OF_DAY, filterServices } = require("./serviceFilter")
 
 const User = require("./models/User")
 
@@ -44,11 +45,40 @@ app.use(passport.initialize())
 
 app.use("/api/uploads", express.static("uploads"))
 
-app.get("/api/services", async(req, res) => {
-    const { sort } = req.query
+// optional filter for GET /api/services that can be given at most once; an empty value means "no filter"
+const filterQuery = fields => query(fields).optional({ values: "falsy" })
+    .not().isArray().withMessage("Each search filter can only be given once").bail()
+
+const serviceFilterRules = [
+    filterQuery("category")
+        .isIn(categories).withMessage("Category does not exist"),
+    filterQuery(["minPrice", "maxPrice"])
+        .isFloat({ min: 0 }).withMessage("Prices must be nonnegative numbers").toFloat(),
+    filterQuery("maxPrice")
+        .custom((maxPrice, { req }) => !req.query.minPrice || Number(maxPrice) >= Number(req.query.minPrice))
+        .withMessage("Maximum price must not be less than the minimum price"),
+    filterQuery("minRating")
+        .isFloat({ min: 0, max: 5 }).withMessage("Minimum rating must be between 0 and 5").toFloat(),
+    filterQuery("day")
+        .isIn(DAYS).withMessage(`Day must be one of: ${DAYS.join(", ")}`),
+    filterQuery("time")
+        .isIn(Object.keys(TIMES_OF_DAY)).withMessage(`Time must be one of: ${Object.keys(TIMES_OF_DAY).join(", ")}`)
+]
+
+app.get("/api/services", serviceFilterRules, async(req, res) => {
+    const errors = validationResult(req)
+    if (!errors.isEmpty()) {
+        return res.status(400).json({ error: errors.array()[0].msg })
+    }
+
+    const { sort, q = "" } = req.query
 
     if (sort !== undefined && !SORT_OPTIONS.includes(sort)) {
         return res.status(400).json({ error: `Sort must be one of: ${SORT_OPTIONS.join(", ")}` })
+    }
+
+    if (typeof q !== "string" || q.length > 100) {
+        return res.status(400).json({ error: "Search keyword must be text of at most 100 characters" })
     }
     // res.send("CampusMart Server is Running!")
 
@@ -62,41 +92,66 @@ app.get("/api/services", async(req, res) => {
             provider: user ? user.full_name: service.provider
         }
     })
-    res.json(sort ? sortServices(serviceWithProviders, sort) : serviceWithProviders)
+    const matchingServices = filterServices(serviceWithProviders, { ...matchedData(req, { locations: ["query"] }), q })
+    res.json(sort ? sortServices(matchingServices, sort) : matchingServices)
+})
+
+app.get("/api/services/:id", async (req, res) => {
+    const id = Number(req.params.id)
+
+    if (!Number.isInteger(id) || id < 1) {
+        return res.status(400).json({ error: "Service id must be a positive whole number" })
+    }
+
+    const service = await Service.findOne({ id }).lean()
+
+    if (!service) {
+        return res.status(404).json({ error: "Service not found" })
+    }
+
+    const profile = await Profile.findOne({ id: service.userId })
+    res.json({ ...service, provider: profile ? profile.full_name : service.provider })
 })
 
 app.use("/api/profile", require("./profileRoutes"))
 
-app.post("/api/services", upload.array("photos", 1), async (req, res) => {
-    const newService = req.body
-    
-    if(req.is("multipart/form-data")) {
-        newService.userId = Number(newService.userId)
+// checks a new listing before it is saved; works for both JSON and multipart form data
+const newServiceRules = [
+    body("title")
+        .isString().withMessage("Title is required").bail()
+        .trim()
+        .isLength({ min: 1, max: 100 }).withMessage("Title must be between 1 and 100 characters"),
+    body("description").optional()
+        .isString().withMessage("Description must be text").bail()
+        .trim()
+        .isLength({ max: 1000 }).withMessage("Description must be at most 1000 characters"),
+    body("category")
+        .isIn(categories).withMessage("Category does not exist"),
+    body("userId")
+        .isInt({ min: 1 }).withMessage("User does not exist").bail()
+        .toInt(),
+    body("price")
+        .not().isArray().withMessage("Price should be a nonnegative number").bail()
+        .isFloat({ min: 0 }).withMessage("Price should be a nonnegative number").bail()
+        .toFloat(),
+    body("priceUnit").optional({ values: "falsy" })
+        .isIn(["hour", "session", "item"]).withMessage("Price unit must be hour, session or item")
+]
 
-        if (typeof newService.price === "string" && newService.price.trim() !== ""){
-            newService.price = Number(newService.price)
-        }
+app.post("/api/services", upload.array("photos", 1), newServiceRules, async (req, res) => {
+    const errors = validationResult(req)
+    if (!errors.isEmpty()) {
+        return res.status(400).json({ error: errors.array()[0].msg })
     }
 
-    if (!newService.title){
-        return res.status(400).json({error: "Title is required"})
-    }
-
-    if (!categories.includes(newService.category)){
-        return res.status(400).json({error: "Category does not exist"})
-    }
-
-    const user = Number.isInteger(newService.userId)
-    && await Profile.findOne({ id: newService.userId })
+    // only keep the fields a seller is allowed to set, so a request cannot set its own rating or featured status
+    const newService = matchedData(req, { locations: ["body"] })
+    const user = await Profile.findOne({ id: newService.userId })
 
     if(!user) {
         return res.status(400).json({error: "User does not exist"})
     }
 
-    if (typeof newService.price !== "number" || newService.price < 0) {
-        return res.status(400).json({error: "Price should be a nonnegative number"})
-    }
-    
     const databaseServices = await Service.find().lean()
 
     let nextId = 1
@@ -111,6 +166,7 @@ app.post("/api/services", upload.array("photos", 1), async (req, res) => {
     newService.rating = null
     newService.status = "Active"
     newService.recent = true
+    newService.featured = false
     newService.availability = {
         days: [],
         startTime: "",
@@ -224,5 +280,28 @@ app.get("/api/categories", (req, res) => {
 })
 
 app.use("/api/bookings", require("./bookingRoutes"))
+
+// unknown API routes get a JSON error instead of the default HTML page
+app.use("/api", (req, res) => {
+    res.status(404).json({ error: "Not found" })
+})
+
+// errors thrown in any route, such as a lost database connection, become a JSON error without internal details
+app.use((error, req, res, next) => {
+    if (res.headersSent) {
+        return next(error)
+    }
+
+    if (error instanceof multer.MulterError) {
+        return res.status(400).json({ error: "Could not upload the photo" })
+    }
+
+    if (error.type === "entity.parse.failed") {
+        return res.status(400).json({ error: "Request body is not valid JSON" })
+    }
+
+    console.error(error)
+    res.status(500).json({ error: "Something went wrong on our end. Please try again." })
+})
 
 module.exports = app

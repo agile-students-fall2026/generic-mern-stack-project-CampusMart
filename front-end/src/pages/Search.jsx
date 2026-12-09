@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import axios from 'axios'
-import categories from '../categories.json'
 import Header from './Header'
 import ServiceCard from './ServiceCard'
 import './Search.css'
@@ -23,33 +22,17 @@ const RATING_OPTIONS = [
 
 const DAY_OPTIONS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
 
+// the back-end decides which hours count as morning, afternoon and evening
 const TIME_OPTIONS = [
-  { value: 'morning', label: 'Morning', start: '00:00', end: '12:00' },
-  { value: 'afternoon', label: 'Afternoon', start: '12:00', end: '17:00' },
-  { value: 'evening', label: 'Evening', start: '17:00', end: '24:00' },
+  { value: 'morning', label: 'Morning' },
+  { value: 'afternoon', label: 'Afternoon' },
+  { value: 'evening', label: 'Evening' },
 ]
 
 const EMPTY_FILTERS = { category: '', minPrice: '', maxPrice: '', minRating: '', day: '', time: '' }
 
-function matchesKeyword(service, keyword) {
-  const searchableText = `${service.title} ${service.provider} ${service.category}`.toLowerCase()
-  return searchableText.includes(keyword.trim().toLowerCase())
-}
-
-function isAvailableAtTime(service, timeValue) {
-  const { start, end } = TIME_OPTIONS.find(option => option.value === timeValue)
-  return service.availability.startTime < end && service.availability.endTime > start
-}
-
-function matchesFilters(service, filters) {
-  if (filters.category && service.category !== filters.category) return false
-  if (filters.minPrice && service.price < Number(filters.minPrice)) return false
-  if (filters.maxPrice && service.price > Number(filters.maxPrice)) return false
-  if (filters.minRating && (service.rating === null || service.rating < Number(filters.minRating))) return false
-  if (filters.day && !service.availability.days.includes(filters.day)) return false
-  if (filters.time && !isAvailableAtTime(service, filters.time)) return false
-  return true
-}
+// wait for a short pause in typing before searching, so every keystroke doesn't send a request
+const SEARCH_DELAY_MS = 250
 
 function describeFilters(filters) {
   const descriptions = []
@@ -63,11 +46,13 @@ function describeFilters(filters) {
 }
 
 export default function Search({ services }) {
+  const [categories, setCategories] = useState([])
   const [searchParams, setSearchParams] = useSearchParams()
   const [openMenu, setOpenMenu] = useState(null)
   const [draftFilters, setDraftFilters] = useState(EMPTY_FILTERS)
   const [draftSort, setDraftSort] = useState('recommended')
-  const [sortedServiceIds, setSortedServiceIds] = useState([])
+  const [resultIds, setResultIds] = useState(null)
+  const [searchError, setSearchError] = useState('')
 
   const keyword = searchParams.get('q') ?? ''
   const sortParam = searchParams.get('sort')
@@ -83,21 +68,41 @@ export default function Search({ services }) {
   }
 
   useEffect(() => {
-    axios.get('/api/services', { params: { sort } })
-      .then(response => setSortedServiceIds(response.data.map(service => service.id)))
+    axios.get('/api/categories')
+      .then(response => setCategories(response.data))
       .catch(console.error)
-  }, [sort])
+  }, [])
 
-  // the back-end decides the order, while the services prop keeps changes made elsewhere in the app, such as paused listings
-  function sortPosition(service) {
-    const position = sortedServiceIds.indexOf(service.id)
-    return position === -1 ? sortedServiceIds.length : position
-  }
+  // the back-end searches, filters and sorts the listings in the database; this key changes whenever any of them change
+  const searchKey = JSON.stringify({ q: keyword.trim(), sort, ...filters })
 
-  const results = services
-    .filter(service => service.status !== 'Paused')
-    .filter(service => matchesKeyword(service, keyword) && matchesFilters(service, filters))
-    .sort((a, b) => sortPosition(a) - sortPosition(b))
+  useEffect(() => {
+    const controller = new AbortController()
+    const timer = setTimeout(() => {
+      axios.get('/api/services', { params: JSON.parse(searchKey), signal: controller.signal })
+        .then(response => {
+          setResultIds(response.data.map(service => service.id))
+          setSearchError('')
+        })
+        .catch(error => {
+          if (axios.isCancel(error)) return
+          setResultIds([])
+          setSearchError(error.response?.data?.error ?? 'Could not load services. Please try again.')
+        })
+    }, SEARCH_DELAY_MS)
+
+    return () => {
+      clearTimeout(timer)
+      controller.abort()
+    }
+  }, [searchKey])
+
+  // the back-end decides which listings match and their order, while the services prop keeps changes made elsewhere in the app, such as paused listings
+  const servicesById = new Map(services.map(service => [service.id, service]))
+  const results = (resultIds ?? [])
+    .map(id => servicesById.get(id))
+    .filter(service => service && service.status !== 'Paused')
+  const isLoading = resultIds === null
 
   function updateSearchParams(changes) {
     setSearchParams(currentParams => {
@@ -130,7 +135,7 @@ export default function Search({ services }) {
     setOpenMenu(null)
   }
 
-  const resultsLabel = `${results.length} ${results.length === 1 ? 'result' : 'results'}${keyword.trim() ? ` for ${keyword.trim()}` : ''} · NYU`
+  const resultsLabel = isLoading ? 'Searching…' : `${results.length} ${results.length === 1 ? 'result' : 'results'}${keyword.trim() ? ` for ${keyword.trim()}` : ''} · NYU`
   const selectedSortLabel = SORT_OPTIONS.find(option => option.value === draftSort).label
 
   return (
@@ -175,7 +180,13 @@ export default function Search({ services }) {
           <ServiceCard key={service.id} details={service} />
         ))}
 
-        {results.length === 0 && (
+        {searchError && (
+          <p className='search-empty-filters' role='alert'>
+            {searchError}
+          </p>
+        )}
+
+        {!isLoading && results.length === 0 && (
           <>
             <div className='search-empty'>
               <h2>

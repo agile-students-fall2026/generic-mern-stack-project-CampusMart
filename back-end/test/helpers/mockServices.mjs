@@ -16,6 +16,9 @@ export function mockServices() {
         mock.method(Service, "find", () => ({
             lean: async () => structuredClone(services)
         })),
+        mock.method(Service, "findOne", ({ id }) => ({
+            lean: async () => structuredClone(services.find(service => service.id === id) ?? null)
+        })),
         mock.method(Service, "create", async (fields) => {
             const service = new Service(fields)
             await service.validate()
