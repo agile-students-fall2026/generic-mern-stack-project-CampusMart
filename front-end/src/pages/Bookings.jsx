@@ -5,7 +5,8 @@ import './Booking.css'
 
 export default function Bookings({ bookings, services = [] }) {
   const [period, setPeriod] = useState('upcoming')
-  const now = Date.now()
+  // read the clock once when the page opens, so re-renders don't move bookings between upcoming and past
+  const [now] = useState(() => Date.now())
   const isUpcoming = b => ['requested', 'confirmed'].includes(b.status) && new Date(`${b.date}T${b.time}`).getTime() > now
   const visible = bookings.filter(b => period === 'upcoming' ? isUpcoming(b) : !isUpcoming(b))
   return (
