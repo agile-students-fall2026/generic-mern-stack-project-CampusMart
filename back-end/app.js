@@ -1,4 +1,5 @@
 const express = require("express")
+const mongoose = require("mongoose")
 const bcrypt = require("bcryptjs")
 const multer = require("multer")
 const Service = require("./Service")
@@ -7,6 +8,7 @@ const cookieParser = require("cookie-parser")
 const jwt = require("jsonwebtoken")
 const passport = require("passport")
 const { jwtStrategy, sessionCookieName } = require("./config/jwt-config")
+const { uploadsFolder } = require("./config/uploads")
 const path = require("path")
 const categories = require("./categories.json")
 const { SORT_OPTIONS, sortServices } = require("./serviceSort")
@@ -29,14 +31,23 @@ const sessionCookieOptions = {
 }
 const requireAuth = passport.authenticate("jwt", { session: false })
 
+const photoTypes = { "image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp" }
+
+// the file name comes from the checked photo type, so an upload can never be served back as a page or script
 const storage = multer.diskStorage({
-    destination: "uploads",
+    destination: uploadsFolder,
     filename: function (req,file,cb) {
-        cb(null, `${Date.now()}${path.extname(file.originalname)}`)
+        cb(null, `${Date.now()}${photoTypes[file.mimetype]}`)
     }
 })
 
-const upload = multer({storage: storage})
+const upload = multer({
+    storage: storage,
+    limits: { fileSize: 5 * 1024 * 1024 },
+    fileFilter: (req, file, cb) => photoTypes[file.mimetype]
+        ? cb(null, true)
+        : cb(new multer.MulterError("LIMIT_UNEXPECTED_FILE", file.fieldname))
+})
 
 //make passport use jwt for authentication
 passport.use(jwtStrategy)
@@ -45,7 +56,7 @@ app.use(cookieParser())
 //use passport middleware
 app.use(passport.initialize())
 
-app.use("/api/uploads", express.static("uploads"))
+app.use("/api/uploads", express.static(uploadsFolder))
 
 // optional filter for GET /api/services that can be given at most once; an empty value means "no filter"
 const filterQuery = fields => query(fields).optional({ values: "falsy" })
@@ -389,6 +400,15 @@ app.get("/api/categories", (req, res) => {
 })
 
 app.use("/api/bookings", require("./bookingRoutes"))
+
+// lets the deployment check that the server is running and can reach the database
+app.get("/api/health", (req, res) => {
+    const databaseConnected = mongoose.connection.readyState === mongoose.ConnectionStates.connected
+    res.status(databaseConnected ? 200 : 503).json({
+        status: databaseConnected ? "ok" : "unavailable",
+        database: databaseConnected ? "connected" : "disconnected"
+    })
+})
 
 // unknown API routes get a JSON error instead of the default HTML page
 app.use("/api", (req, res) => {
