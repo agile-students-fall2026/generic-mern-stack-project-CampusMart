@@ -71,9 +71,16 @@ export default function CreateListing({userId, addService}) {
                     <span>Pricing unit</span>
                     <select name="priceUnit" defaultValue="" required>
                         <option value="" disabled>Choose a pricing unit</option>
-                        <option value="hour">Per hour</option>
-                        <option value="session">Per session</option>
-                        <option value="item">Per item</option>
+                        <optgroup label="By time">
+                            <option value="30 minutes">Per 30 minutes</option>
+                            <option value="hour">Per hour</option>
+                            <option value="day">Per day</option>
+                            <option value="week">Per week</option>
+                        </optgroup>
+                        <optgroup label="Other">
+                            <option value="session">Per session</option>
+                            <option value="item">Per item</option>
+                        </optgroup>
                     </select>
                 </label>
 

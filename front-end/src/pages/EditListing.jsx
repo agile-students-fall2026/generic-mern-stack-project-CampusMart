@@ -9,9 +9,12 @@ import './EditListing.css'
 const DAY_OPTIONS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
 
 const PRICE_UNIT_OPTIONS = [
-    { value: 'item', label: 'Per item' },
+    { value: '30 minutes', label: 'Per 30 minutes' },
     { value: 'hour', label: 'Per hour' },
+    { value: 'day', label: 'Per day' },
+    { value: 'week', label: 'Per week' },
     { value: 'session', label: 'Per session' },
+    { value: 'item', label: 'Per item' },
 ]
 
 function EditListingForm({ service, updateService, removeService }) {
@@ -39,7 +42,18 @@ function EditListingForm({ service, updateService, removeService }) {
         setDays(days.includes(day) ? days.filter(d => d !== day) : [...days, day])
     }
 
-    function handleSubmit(event) {
+    async function saveChanges(changes) {
+        try {
+            await updateService(service.id, changes)
+            setError('')
+            return true
+        } catch (err) {
+            setError(err.response?.data?.error ?? "Couldn't save your listing.")
+            return false
+        }
+    }
+
+    async function handleSubmit(event) {
         event.preventDefault()
         if (!title.trim()) {
             setError('Enter a service title.')
@@ -53,7 +67,7 @@ function EditListingForm({ service, updateService, removeService }) {
             setError('End time must be after start time.')
             return
         }
-        updateService(service.id, {
+        const saved = await saveChanges({
             title: title.trim(),
             category,
             description: description.trim(),
@@ -66,11 +80,11 @@ function EditListingForm({ service, updateService, removeService }) {
                 endTime,
             },
         })
-        navigate('/profile/services')
+        if (saved) navigate('/profile/services')
     }
 
     function togglePaused() {
-        updateService(service.id, { status: service.status === 'Paused' ? 'Active' : 'Paused' })
+        saveChanges({ status: service.status === 'Paused' ? 'Active' : 'Paused' })
     }
 
     function removeListing() {

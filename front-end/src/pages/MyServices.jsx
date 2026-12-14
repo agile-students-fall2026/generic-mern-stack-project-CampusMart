@@ -1,10 +1,21 @@
+import { useState } from 'react'
 import { Link } from 'react-router'
 import './Profile.css'
 import './MyServices.css'
 
 export default function MyServices(props) {
     const profile = props.profile
+    const [error, setError] = useState('')
     const myServices = props.services.filter(service => service.userId === profile.id)
+
+    async function changeStatus(id, status) {
+        try {
+            await props.updateService(id, { status })
+            setError('')
+        } catch (err) {
+            setError(err.response?.data?.error ?? "Couldn't update your listing.")
+        }
+    }
 
     function removeService(id) {
         props.removeService(id)
@@ -16,6 +27,7 @@ export default function MyServices(props) {
             <Link className="profile-button" to="/profile/services/new">Create listing</Link>
             <p className="my-services-count">{myServices.length} listings · Your offered services</p>
 
+            {error && <p role="alert">{error}</p>}
             {myServices.length === 0 && <p>You haven't listed any services yet.</p>}
 
             {myServices.map(service => (
@@ -32,8 +44,8 @@ export default function MyServices(props) {
                     <div className="my-service-actions">
                         <Link className="profile-button" to={`/profile/services/${service.id}/edit`}>Edit</Link>
                         {service.status === 'Paused'
-                            ? <button className="profile-button" type="button" onClick={() => props.updateService(service.id, { status: 'Active' })}>Reactivate</button>
-                            : <button className="profile-button" type="button" onClick={() => props.updateService(service.id, { status: 'Paused' })}>Pause</button>}
+                            ? <button className="profile-button" type="button" onClick={() => changeStatus(service.id, 'Active')}>Reactivate</button>
+                            : <button className="profile-button" type="button" onClick={() => changeStatus(service.id, 'Paused')}>Pause</button>}
                         <button className="profile-button" type="button" onClick={() => removeService(service.id)}>Remove</button>
                     </div>
                 </article>
