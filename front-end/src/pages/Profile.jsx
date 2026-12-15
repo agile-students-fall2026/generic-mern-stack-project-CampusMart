@@ -24,7 +24,7 @@ export default function Profile(props) {
     try {
       await axios.post("/api/auth/logout")
       props.setUser(null)
-    } catch (error) {
+    } catch {
       setLogoutError("Could not log out. Please try again.")
       setLoggingOut(false)
     }
