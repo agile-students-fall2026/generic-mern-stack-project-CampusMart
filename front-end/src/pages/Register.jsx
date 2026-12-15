@@ -7,11 +7,17 @@ export default function Register() {
   const navigate = useNavigate();
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  const [confirmPassword, setConfirmPassword] = useState('')
   const [error, setError] = useState("")
 
   async function handleSubmit(event) {
     event.preventDefault()
     setError('')
+
+    if (password !== confirmPassword) {
+      setError('The passwords do not match.')
+      return
+    }
 
     try {
       await axios.post('/api/auth/register', { email, password })
@@ -39,8 +45,18 @@ export default function Register() {
         <label>
           Password
           <input
-            name="password" type="password"
+            name="password" type="password" autoComplete="new-password" minLength={8}
             value={password} onChange={(event) => setPassword(event.target.value)}
+            required
+          />
+          <small className="register-hint">At least 8 characters.</small>
+        </label>
+
+        <label>
+          Confirm password
+          <input
+            name="confirmPassword" type="password" autoComplete="new-password" minLength={8}
+            value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)}
             required
           />
         </label>
