@@ -22,7 +22,7 @@ export default function Login({ setUser }) {
       setUser(response.data.user)
     }
     catch(error){
-      setError(error.response?.data?.error || "Could not login")
+      setError(error.response?.data?.error || "Could not log in.")
       setLoggingIn(false)
     }
   }
@@ -58,12 +58,12 @@ export default function Login({ setUser }) {
 
         {error && <p className="error">{error}</p>}
         <button type="submit" disabled={loggingIn}>
-          {loggingIn ? 'Logging in…' : 'Log In'}
+          {loggingIn ? 'Logging in…' : 'Log in'}
         </button>
       </form>
 
       <p>
-        need an account? <Link to="/register">Create an account</Link>
+        Need an account? <Link to="/register">Create an account</Link>
       </p>
     </section>
   )
