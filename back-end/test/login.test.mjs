@@ -50,4 +50,30 @@ describe("POST /api/auth/login", () => {
 
         expect(response.status).to.equal(401)
     })
+
+
+    it("rejects a request with a missing password", async () => {
+        const response = await request.execute(app)
+            .post("/api/auth/login")
+            .send({ email })
+
+        expect(response.status).to.equal(400)
+        expect(response.body.error).to.equal("Enter an email and password.")
+    })
+
+    it("normalizes email string", async () => {
+        const response = await request.execute(app)
+            .post("/api/auth/login")
+            .send({ email: "  TEST2@NYU.EDU ", password })
+
+        expect(response.status).to.equal(200)
+    })
+
+    it("rejects an email with no account", async () => {
+        const response = await request.execute(app)
+            .post("/api/auth/login")
+            .send({ email: "nobody@nyu.edu", password })
+
+        expect(response.status).to.equal(401)
+    })
 })
