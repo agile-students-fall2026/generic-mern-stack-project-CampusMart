@@ -1,9 +1,11 @@
 import { useState } from 'react'
-import { Link } from 'react-router'
+import { Link, useLocation } from 'react-router'
 import axios from "axios"
 import './Login.css'
 
 export default function Login({ setUser }) {
+  const location = useLocation()
+  const message = location.state?.message
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState("")
@@ -29,6 +31,7 @@ export default function Login({ setUser }) {
     <section className="login-card">
       <h1>Log in</h1>
       <p>Welcome to CampusMart</p>
+      {message && !error && <p className="success" role="status">{message}</p>}
 
       <form className="login-form" onSubmit={handleSubmit}>
         <label>
