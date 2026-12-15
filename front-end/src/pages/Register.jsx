@@ -21,7 +21,7 @@ export default function Register() {
 
     try {
       await axios.post('/api/auth/register', { email, password })
-      navigate('/login')
+      navigate('/login', { state: { message: 'Account created. Log in to continue.', email } })
     } catch (error) {
       setError(error.response?.data?.error || "Could not create your account.")
     }
