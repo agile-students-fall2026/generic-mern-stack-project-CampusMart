@@ -1,4 +1,3 @@
-
 import { useEffect, useRef, useState } from 'react'
 import axios from 'axios'
 import { Link, useNavigate, useParams } from 'react-router'
@@ -18,11 +17,17 @@ export default function BookingRequest({ bookings = [], addBooking, updateBookin
   const [error, setError] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const submittingRef = useRef(false)
+  const today = new Intl.DateTimeFormat('sv-SE', {
+    timeZone: 'America/New_York',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit'
+  }).format(new Date())
   const isOwnService = profile?.id != null && String(profile.id) === String(service?.userId)
   const canRequest = Boolean(bookingId || (profile && !isOwnService))
   const availableDays = service?.availability?.days || []
   const weekdayFor = value => ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][new Date(`${value}T00:00:00Z`).getUTCDay()]
-  const isOfferedDay = value => value && availableDays.includes(weekdayFor(value))
+  const isOfferedDay = value => value && value >= today && availableDays.includes(weekdayFor(value))
   const requestServiceId = service?.id
   const previousId = previous?.id
   // which slots the form needs right now, or null when the chosen day isn't offered
@@ -47,14 +52,14 @@ export default function BookingRequest({ bookings = [], addBooking, updateBookin
   if (!service) return <p>Service not found.</p>
   if (!bookingId && !profile) return <p>Loading profile...</p>
   if (!bookingId && isOwnService) return <div className="booking-content">
-    <h1>Request a booking</h1>
-    <p className="booking-error">You cannot book your own service.</p>
+    <p>You cannot book your own service.</p>
     <Link className="booking-button" to={`/services/${service.id}`}>Back to service</Link>
   </div>
   async function submit(e) {
     e.preventDefault()
     if (submittingRef.current) return
     setError('')
+    if (date < today) { setError('Please select today or a future date.'); return }
     if (!canRequest) { setError('You cannot book your own service.'); return }
     if (!isOfferedDay(date) || !availableTimes.includes(time)) { setError('Please select an available time.'); return }
     submittingRef.current = true
@@ -78,7 +83,7 @@ export default function BookingRequest({ bookings = [], addBooking, updateBookin
     <div className="booking-summary">{service.title}<br />{service.provider}<br />${service.price} / {service.priceUnit}</div>
     {error && <p className="booking-error" role="alert">{error}</p>}
     <form onSubmit={submit}>
-      <label className="booking-form-field"><span>Date</span><input className="booking-input" type="date" required disabled={submitting} value={date} onChange={e => { const next = e.target.value; setDate(next); setTime(''); setShowTimes(false); setError(next && !isOfferedDay(next) ? 'Provider is unavailable on this day. Choose one of the listed weekdays.' : '') }} /></label>
+      <label className="booking-form-field"><span>Date</span><input className="booking-input" type="date" min={today} required disabled={submitting} value={date} onChange={e => { const next = e.target.value; setDate(next); setTime(''); setShowTimes(false); setError(next && next < today ? 'Please select today or a future date.' : next && !isOfferedDay(next) ? 'Provider is unavailable on this day. Choose one of the listed weekdays.' : '') }} /></label>
       <p className="booking-note">Provider available: {availableDays.join(', ') || 'No days specified'} ({service.availability?.startTime}–{service.availability?.endTime}). Select one of these weekdays.</p>
       <div className="booking-form-field"><span>Time</span><button className="booking-button" type="button" onClick={() => setShowTimes(true)} disabled={submitting || !isOfferedDay(date) || loadingTimes}>{loadingTimes ? 'Loading...' : time || 'Choose available time'}</button></div>
       <label className="booking-form-field"><span>Notes for provider</span><textarea className="booking-input" disabled={submitting} value={notes} onChange={e => setNotes(e.target.value)} /></label>
