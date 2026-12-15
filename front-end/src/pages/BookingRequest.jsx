@@ -3,7 +3,7 @@ import axios from 'axios'
 import { Link, useNavigate, useParams } from 'react-router'
 import './Booking.css'
 
-export default function BookingRequest({ bookings = [], addBooking, updateBooking, services = [] }) {
+export default function BookingRequest({ bookings = [], addBooking, updateBooking, services = [], profile }) {
   const { serviceId, bookingId } = useParams()
   const previous = bookings.find(b => b.id === bookingId)
   const service = services.find(s => String(s.id) === (previous?.serviceId || serviceId))
@@ -16,13 +16,15 @@ export default function BookingRequest({ bookings = [], addBooking, updateBookin
   const [showTimes, setShowTimes] = useState(false)
   const [error, setError] = useState('')
   const maxNotesLength = 500
+  const isOwnService = profile?.id != null && String(profile.id) === String(service?.userId)
+  const canRequest = Boolean(bookingId || (profile && !isOwnService))
   const availableDays = service?.availability?.days || []
   const weekdayFor = value => ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][new Date(`${value}T00:00:00Z`).getUTCDay()]
   const isOfferedDay = value => value && availableDays.includes(weekdayFor(value))
   const requestServiceId = service?.id
   const previousId = previous?.id
   // which slots the form needs right now, or null when the chosen day isn't offered
-  const timesKey = date && service && isOfferedDay(date) ? `${requestServiceId}|${date}|${previousId ?? ''}` : null
+  const timesKey = canRequest && date && service && isOfferedDay(date) ? `${requestServiceId}|${date}|${previousId ?? ''}` : null
   const availableTimes = timesKey !== null && loadedTimes.key === timesKey ? loadedTimes.slots : []
   const loadingTimes = timesKey !== null && loadedTimes.key !== timesKey
   useEffect(() => {
@@ -41,15 +43,24 @@ export default function BookingRequest({ bookings = [], addBooking, updateBookin
   }, [timesKey, requestServiceId, date, previousId])
   if (bookingId && (!previous || !['requested', 'confirmed'].includes(previous.status))) return <p>This booking cannot be rescheduled.</p>
   if (!service) return <p>Service not found.</p>
+  if (!bookingId && !profile) return <p>Loading profile...</p>
+  if (!bookingId && isOwnService) return <div className="booking-content">
+    <p>You cannot book your own service.</p>
+    <Link className="booking-button" to={`/services/${service.id}`}>Back to service</Link>
+  </div>
   async function submit(e) {
     e.preventDefault()
     setError('')
     if (notes.length > maxNotesLength) { setError('Notes cannot exceed 500 characters.'); return }
+    if (!canRequest) { setError('You cannot book your own service.'); return }
     if (!isOfferedDay(date) || !availableTimes.includes(time)) { setError('Please select an available time.'); return }
     try {
       if (previous) await updateBooking(previous.id, { date, time, notes, status: 'requested' })
       else await addBooking({ serviceId: String(service.id), date, time, notes })
-      navigate('/bookings')
+      navigate('/bookings', { state: {
+        message: previous ? 'Booking rescheduled successfully.' : 'Booking request submitted successfully.',
+        period: 'upcoming'
+      } })
     } catch (err) {
       setError(err.response?.data?.error || 'Unable to save booking. Please try again.')
     }
@@ -63,7 +74,7 @@ export default function BookingRequest({ bookings = [], addBooking, updateBookin
       <p className="booking-note">Provider available: {availableDays.join(', ') || 'No days specified'} ({service.availability?.startTime}–{service.availability?.endTime}). Select one of these weekdays.</p>
       <div className="booking-form-field"><span>Time</span><button className="booking-button" type="button" onClick={() => setShowTimes(true)} disabled={!isOfferedDay(date) || loadingTimes}>{loadingTimes ? 'Loading...' : time || 'Choose available time'}</button></div>
       <label className="booking-form-field"><span>Notes for provider</span><textarea className="booking-input" maxLength={maxNotesLength} value={notes} onChange={e => setNotes(e.target.value)} /></label>
-      <p className={notes.length > maxNotesLength ? 'booking-error' : 'booking-note'}>{notes.length}/{maxNotesLength} characters</p>
+      <p className="booking-note">{notes.length}/{maxNotesLength} characters</p>
       <p className="booking-note">Demo only: this request will not be sent to the provider.</p>
       <button className="booking-button primary" disabled={!isOfferedDay(date) || !availableTimes.includes(time) || notes.length > maxNotesLength}>{previous ? 'Save new time' : 'Send booking request'}</button>
       <Link className="booking-button" to={previous ? `/bookings/${previous.id}` : `/services/${service.id}`}>Cancel</Link>
