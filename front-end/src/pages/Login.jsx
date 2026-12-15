@@ -34,7 +34,7 @@ export default function Login({ setUser }) {
         <label>
           Email
           <input
-            name="email" type="email"
+            name="email" type="email" autoComplete="email"
             value={email} onChange={(event) => setEmail(event.target.value)}
             required
           />
@@ -43,7 +43,7 @@ export default function Login({ setUser }) {
         <label>
           Password
           <input
-            name="password" type="password"
+            name="password" type="password" autoComplete="current-password"
             value={password} onChange={(event) => setPassword(event.target.value)}
             required
           />
