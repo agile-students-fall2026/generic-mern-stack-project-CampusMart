@@ -8,6 +8,7 @@ export default function Bookings({ bookings, services = [] }) {
   // read the clock once when the page opens, so re-renders don't move bookings between upcoming and past
   const [now] = useState(() => Date.now())
   const isUpcoming = b => ['requested', 'confirmed'].includes(b.status) && new Date(`${b.date}T${b.time}`).getTime() > now
+  const displayStatus = b => ['requested', 'confirmed'].includes(b.status) && !isUpcoming(b) ? 'Past' : b.status.charAt(0).toUpperCase() + b.status.slice(1)
   const visible = bookings.filter(b => period === 'upcoming' ? isUpcoming(b) : !isUpcoming(b))
   return (
   <>
@@ -20,7 +21,7 @@ export default function Bookings({ bookings, services = [] }) {
     {visible.map(b => {
       const service = services.find(s => String(s.id) === b.serviceId)
       return <div className="booking-card" key={b.id}>
-        <strong>{b.status}</strong><p>{service?.title || 'Service'} · {service?.provider}</p>
+        <strong>{displayStatus(b)}</strong><p>{service?.title || 'Service'} · {service?.provider}</p>
         <p>{b.date} · {b.time}</p>
         <Link className="booking-button" to={`/bookings/${b.id}`}>View booking</Link>
       </div>
