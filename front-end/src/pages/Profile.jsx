@@ -8,6 +8,8 @@ import { useEffect, useState } from 'react'
 export default function Profile(props) {
   const profile1 = props.profile
   const [userServices, setUserServices] = useState([])
+  const [loggingOut, setLoggingOut] = useState(false)
+  const [logoutError, setLogoutError] = useState('')
   const numListings = userServices.length
 
   useEffect(() => {
@@ -17,18 +19,27 @@ export default function Profile(props) {
   }, [])
 
   async function handleLogOut(){
-    await axios.post("/api/auth/logout")
-    props.setUser(null)
+    setLogoutError('')
+    setLoggingOut(true)
+    try {
+      await axios.post("/api/auth/logout")
+      props.setUser(null)
+    } catch {
+      setLogoutError("Could not log out. Please try again.")
+      setLoggingOut(false)
+    }
   }
 
   return (
     <>
       <header className="site-header">
         <strong>CampusMart</strong>
-        <button className="logout-button" type="button" onClick={handleLogOut}>
-          Log Out
+        <button className="logout-button" type="button" onClick={handleLogOut} disabled={loggingOut}>
+          {loggingOut ? 'Logging out…' : 'Log Out'}
         </button>
       </header>
+      {logoutError && <p className="error" role="alert">{logoutError}</p>}
+      
       <h1>{profile1["full_name"]}</h1>
       <img className="profile-photo" src={profile1["profile_picture"]} alt="Profile" />
       <h3>{profile1["university"]}</h3>
