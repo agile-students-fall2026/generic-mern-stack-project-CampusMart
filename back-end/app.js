@@ -78,6 +78,26 @@ const serviceFilterRules = [
         .isIn(Object.keys(TIMES_OF_DAY)).withMessage(`Time must be one of: ${Object.keys(TIMES_OF_DAY).join(", ")}`)
 ]
 
+const defaultCategories = require("./categories.json")
+
+// built-in categories plus any custom category a listing alr uses
+async function getCategories() {
+    const services = await Service.find().lean()
+    const byLowercase = new Map(defaultCategories.map(category => 
+    [category.toLowerCase(), category]
+    ))
+    for (const { category } of services) {
+        if (category && !byLowercase.has(category.toLowerCase())) {
+            byLowercase.set(category.toLowerCase(), category)
+        }
+    }
+    return [...byLowercase.values()].sort((a, b) => a.localeCompare(b))
+}
+
+app.get("/api/categories", async (req, res) => {
+    res.json(await getCategories())
+})
+
 app.get("/api/services", serviceFilterRules, async(req, res) => {
     const errors = validationResult(req)
     if (!errors.isEmpty()) {
