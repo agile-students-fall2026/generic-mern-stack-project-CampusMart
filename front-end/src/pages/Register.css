@@ -42,3 +42,10 @@
 .error {
     color: #b91c1c;
 }
+
+.register-hint {
+    display: block;
+    margin-top: 4px;
+    color: #64748b;
+    font-size: 0.85em;
+}

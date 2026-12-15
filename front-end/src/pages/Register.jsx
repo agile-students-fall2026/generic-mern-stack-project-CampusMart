@@ -45,21 +45,22 @@ export default function Register() {
         <label>
           Password
           <input
-            name="password" type="password"
+            name="password" type="password" autoComplete="new-password" minLength={8}
             value={password} onChange={(event) => setPassword(event.target.value)}
             required
           />
+          <small className="register-hint">At least 8 characters.</small>
         </label>
 
         <label>
           Confirm password
           <input
-            name="confirmPassword" type="password" autoComplete="new-password"
+            name="confirmPassword" type="password" autoComplete="new-password" minLength={8}
             value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)}
             required
           />
         </label>
-        
+
         {/* display an error if could not create account */}
         {error && <p className="error">{error}</p>}
 
