@@ -4,6 +4,7 @@ const Service = require('./Service')
 const router = express.Router()
 const editable = ['requested', 'confirmed']
 const validStatuses = ['requested', 'confirmed', 'completed', 'cancelled', 'declined']
+const maxNotesLength = 500
 
 const weekdays = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
 const minutes = value => { const [h, m] = value.split(':').map(Number); return h * 60 + m }
@@ -11,6 +12,18 @@ const timeLabel = value => `${String(Math.floor(value / 60)).padStart(2, '0')}:$
 const validServiceId = id => (typeof id === 'string' && /^\d+$/.test(id) || typeof id === 'number') && Number.isSafeInteger(Number(id)) && Number(id) > 0
 const getService = id => validServiceId(id) ? Service.findOne({ id: Number(id) }) : null
 const validTime = value => typeof value === 'string' && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value)
+const isFuture = (date, time) => {
+  const now = new Intl.DateTimeFormat('sv-SE', {
+    timeZone: 'America/New_York',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23'
+  }).format(new Date()).replace(' ', 'T')
+  return `${date}T${time}` > now
+}
 const offeredSlots = (service, date) => {
   if (!service || service.status !== 'Active' || !service.availability) return []
   const { days, startTime, endTime } = service.availability
@@ -48,9 +61,8 @@ router.get('/availability', async (req, res) => {
   const service = await getService(serviceId)
   if (!service) return res.status(404).json({ error: 'Service not found.' })
   const taken = await Booking.find(activeFilter(serviceId, date, excludeBookingId)).distinct('time')
-  res.json({ serviceId: String(service.id), date, slots: offeredSlots(service, date).filter(time => !taken.includes(time)) })
+  res.json({ serviceId: String(service.id), date, slots: offeredSlots(service, date).filter(time => isFuture(date, time) && !taken.includes(time)) })
 })
-
 
 router.get('/', async (req, res) => res.json(await Booking.find()))
 router.get('/:id', async (req, res) => {
@@ -62,6 +74,10 @@ router.post('/', async (req, res) => {
   const { serviceId, date, time, notes = '' } = req.body || {}
   if (!validServiceId(serviceId) || !isValidDate(date) || !validTime(time) || typeof notes !== 'string') {
     return res.status(400).json({ error: 'Valid serviceId, date (YYYY-MM-DD), time (HH:MM), and notes are required.' })
+  }
+  if (notes.length > maxNotesLength) return res.status(400).json({ error: 'Notes cannot exceed 500 characters.' })
+  if (!isFuture(date, time)) {
+    return res.status(400).json({ error: 'Booking time must be in the future.' })
   }
   if (!offeredSlots(await getService(serviceId), date).includes(time)) return res.status(400).json({ error: 'Time is not an offered slot.' })
   if (await isTaken(serviceId, date, time)) return res.status(409).json({ error: 'This time slot is already booked.' })
@@ -77,10 +93,19 @@ router.patch('/:id', async (req, res) => {
     return res.status(400).json({ error: 'Unsupported booking update.' })
   }
   if (!editable.includes(booking.status)) return res.status(409).json({ error: 'This booking cannot be changed.' })
+  if (!isFuture(booking.date, booking.time)) {
+    return res.status(409).json({ error: 'This booking has expired and cannot be changed.' })
+  }
   if (changes.status !== undefined && !validStatuses.includes(changes.status)) return res.status(400).json({ error: 'Invalid status.' })
   if (changes.date !== undefined && (typeof changes.date !== 'string' || !isValidDate(changes.date))) return res.status(400).json({ error: 'Invalid date.' })
   if (changes.time !== undefined && !validTime(changes.time)) return res.status(400).json({ error: 'Invalid time.' })
   if (changes.notes !== undefined && typeof changes.notes !== 'string') return res.status(400).json({ error: 'Invalid notes.' })
+  if (changes.notes !== undefined && changes.notes.length > maxNotesLength) return res.status(400).json({ error: 'Notes cannot exceed 500 characters.' })
+  if (changes.date !== undefined || changes.time !== undefined) {
+    if (!isFuture(changes.date ?? booking.date, changes.time ?? booking.time)) {
+      return res.status(400).json({ error: 'Booking time must be in the future.' })
+    }
+  }
   if ((changes.date !== undefined || changes.time !== undefined || changes.notes !== undefined) && changes.status && changes.status !== 'requested') return res.status(400).json({ error: 'Rescheduling must set status to requested.' })
   if ((changes.date !== undefined || changes.time !== undefined) && !offeredSlots(await getService(booking.serviceId), changes.date ?? booking.date).includes(changes.time ?? booking.time)) return res.status(400).json({ error: 'Time is not an offered slot.' })
   if ((changes.date !== undefined || changes.time !== undefined) && await isTaken(booking.serviceId, changes.date ?? booking.date, changes.time ?? booking.time, booking.id)) return res.status(409).json({ error: 'This time slot is already booked.' })
