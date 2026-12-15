@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import axios from 'axios'
 import { Link, useNavigate, useParams } from 'react-router'
 import './Booking.css'
@@ -15,6 +15,8 @@ export default function BookingRequest({ bookings = [], addBooking, updateBookin
   const [notes, setNotes] = useState(previous?.notes || '')
   const [showTimes, setShowTimes] = useState(false)
   const [error, setError] = useState('')
+  const [submitting, setSubmitting] = useState(false)
+  const submittingRef = useRef(false)
   const maxNotesLength = 500
   const isOwnService = profile?.id != null && String(profile.id) === String(service?.userId)
   const canRequest = Boolean(bookingId || (profile && !isOwnService))
@@ -50,10 +52,13 @@ export default function BookingRequest({ bookings = [], addBooking, updateBookin
   </div>
   async function submit(e) {
     e.preventDefault()
+    if (submittingRef.current) return
     setError('')
     if (notes.length > maxNotesLength) { setError('Notes cannot exceed 500 characters.'); return }
     if (!canRequest) { setError('You cannot book your own service.'); return }
     if (!isOfferedDay(date) || !availableTimes.includes(time)) { setError('Please select an available time.'); return }
+    submittingRef.current = true
+    setSubmitting(true)
     try {
       if (previous) await updateBooking(previous.id, { date, time, notes, status: 'requested' })
       else await addBooking({ serviceId: String(service.id), date, time, notes })
@@ -63,6 +68,9 @@ export default function BookingRequest({ bookings = [], addBooking, updateBookin
       } })
     } catch (err) {
       setError(err.response?.data?.error || 'Unable to save booking. Please try again.')
+    } finally {
+      submittingRef.current = false
+      setSubmitting(false)
     }
   }
   return <div className="booking-content">
@@ -70,13 +78,13 @@ export default function BookingRequest({ bookings = [], addBooking, updateBookin
     <div className="booking-summary">{service.title}<br />{service.provider}<br />${service.price} / {service.priceUnit}</div>
     {error && <p className="booking-error" role="alert">{error}</p>}
     <form onSubmit={submit}>
-      <label className="booking-form-field"><span>Date</span><input className="booking-input" type="date" required value={date} onChange={e => { const next = e.target.value; setDate(next); setTime(''); setShowTimes(false); setError(next && !isOfferedDay(next) ? 'Provider is unavailable on this day. Choose one of the listed weekdays.' : '') }} /></label>
+      <label className="booking-form-field"><span>Date</span><input className="booking-input" type="date" required disabled={submitting} value={date} onChange={e => { const next = e.target.value; setDate(next); setTime(''); setShowTimes(false); setError(next && !isOfferedDay(next) ? 'Provider is unavailable on this day. Choose one of the listed weekdays.' : '') }} /></label>
       <p className="booking-note">Provider available: {availableDays.join(', ') || 'No days specified'} ({service.availability?.startTime}–{service.availability?.endTime}). Select one of these weekdays.</p>
-      <div className="booking-form-field"><span>Time</span><button className="booking-button" type="button" onClick={() => setShowTimes(true)} disabled={!isOfferedDay(date) || loadingTimes}>{loadingTimes ? 'Loading...' : time || 'Choose available time'}</button></div>
-      <label className="booking-form-field"><span>Notes for provider</span><textarea className="booking-input" maxLength={maxNotesLength} value={notes} onChange={e => setNotes(e.target.value)} /></label>
+      <div className="booking-form-field"><span>Time</span><button className="booking-button" type="button" onClick={() => setShowTimes(true)} disabled={submitting || !isOfferedDay(date) || loadingTimes}>{loadingTimes ? 'Loading...' : time || 'Choose available time'}</button></div>
+      <label className="booking-form-field"><span>Notes for provider</span><textarea className="booking-input" maxLength={maxNotesLength} disabled={submitting} value={notes} onChange={e => setNotes(e.target.value)} /></label>
       <p className="booking-note">{notes.length}/{maxNotesLength} characters</p>
       <p className="booking-note">Demo only: this request will not be sent to the provider.</p>
-      <button className="booking-button primary" disabled={!isOfferedDay(date) || !availableTimes.includes(time) || notes.length > maxNotesLength}>{previous ? 'Save new time' : 'Send booking request'}</button>
+      <button className="booking-button primary" disabled={submitting || !isOfferedDay(date) || !availableTimes.includes(time) || notes.length > maxNotesLength}>{submitting ? 'Saving...' : previous ? 'Save new time' : 'Send booking request'}</button>
       <Link className="booking-button" to={previous ? `/bookings/${previous.id}` : `/services/${service.id}`}>Cancel</Link>
     </form>
     {showTimes && <div className="booking-modal-backdrop"><div className="booking-modal">

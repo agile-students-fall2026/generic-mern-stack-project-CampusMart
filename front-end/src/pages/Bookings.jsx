@@ -19,7 +19,11 @@ export default function Bookings({ bookings, services = [] }) {
     hourCycle: 'h23'
   }).format(new Date()).replace(' ', 'T'))
   const isUpcoming = b => ['requested', 'confirmed'].includes(b.status) && `${b.date}T${b.time}` > now
-  const visible = bookings.filter(b => period === 'upcoming' ? isUpcoming(b) : !isUpcoming(b))
+  const visible = bookings.filter(b => period === 'upcoming' ? isUpcoming(b) : !isUpcoming(b)).sort((a, b) => {
+    const first = `${a.date}T${a.time}`
+    const second = `${b.date}T${b.time}`
+    return period === 'upcoming' ? first.localeCompare(second) : second.localeCompare(first)
+  })
   return (
   <>
   <Header />
@@ -29,7 +33,7 @@ export default function Bookings({ bookings, services = [] }) {
       <span>{message}</span>
       <button type="button" className="booking-success-close" aria-label="Dismiss message" onClick={() => navigate(location.pathname, { replace: true, state: null })}>×</button>
     </div>}
-    <div className="booking-switch"><button className="booking-button" onClick={() => setPeriod('upcoming')}>Upcoming</button><button className="booking-button" onClick={() => setPeriod('past')}>Past</button></div>
+    <div className="booking-switch"><button className={`booking-button ${period === 'upcoming' ? 'selected' : ''}`} aria-pressed={period === 'upcoming'} onClick={() => setPeriod('upcoming')}>Upcoming</button><button className={`booking-button ${period === 'past' ? 'selected' : ''}`} aria-pressed={period === 'past'} onClick={() => setPeriod('past')}>Past</button></div>
     <h2>{period === 'upcoming' ? 'Upcoming bookings' : 'Past bookings'}</h2>
     {visible.length === 0 && <p>No bookings yet.</p>}
     {visible.map(b => {
