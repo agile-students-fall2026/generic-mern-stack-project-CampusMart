@@ -4,6 +4,7 @@ const Service = require('./Service')
 const router = express.Router()
 const editable = ['requested', 'confirmed']
 const validStatuses = ['requested', 'confirmed', 'completed', 'cancelled', 'declined']
+const maxNotesLength = 500
 
 const weekdays = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
 const minutes = value => { const [h, m] = value.split(':').map(Number); return h * 60 + m }
@@ -63,6 +64,7 @@ router.post('/', async (req, res) => {
   if (!validServiceId(serviceId) || !isValidDate(date) || !validTime(time) || typeof notes !== 'string') {
     return res.status(400).json({ error: 'Valid serviceId, date (YYYY-MM-DD), time (HH:MM), and notes are required.' })
   }
+  if (notes.length > maxNotesLength) return res.status(400).json({ error: 'Notes cannot exceed 500 characters.' })
   if (!offeredSlots(await getService(serviceId), date).includes(time)) return res.status(400).json({ error: 'Time is not an offered slot.' })
   if (await isTaken(serviceId, date, time)) return res.status(409).json({ error: 'This time slot is already booked.' })
   const booking = await Booking.create({ serviceId: String(Number(serviceId)), status: 'requested', date, time, notes })
@@ -81,6 +83,7 @@ router.patch('/:id', async (req, res) => {
   if (changes.date !== undefined && (typeof changes.date !== 'string' || !isValidDate(changes.date))) return res.status(400).json({ error: 'Invalid date.' })
   if (changes.time !== undefined && !validTime(changes.time)) return res.status(400).json({ error: 'Invalid time.' })
   if (changes.notes !== undefined && typeof changes.notes !== 'string') return res.status(400).json({ error: 'Invalid notes.' })
+  if (changes.notes !== undefined && changes.notes.length > maxNotesLength) return res.status(400).json({ error: 'Notes cannot exceed 500 characters.' })
   if ((changes.date !== undefined || changes.time !== undefined || changes.notes !== undefined) && changes.status && changes.status !== 'requested') return res.status(400).json({ error: 'Rescheduling must set status to requested.' })
   if ((changes.date !== undefined || changes.time !== undefined) && !offeredSlots(await getService(booking.serviceId), changes.date ?? booking.date).includes(changes.time ?? booking.time)) return res.status(400).json({ error: 'Time is not an offered slot.' })
   if ((changes.date !== undefined || changes.time !== undefined) && await isTaken(booking.serviceId, changes.date ?? booking.date, changes.time ?? booking.time, booking.id)) return res.status(409).json({ error: 'This time slot is already booked.' })
