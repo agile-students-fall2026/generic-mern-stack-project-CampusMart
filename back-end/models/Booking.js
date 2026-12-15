@@ -7,7 +7,7 @@ const bookingSchema = new mongoose.Schema({
   status: { type: String, enum: ['requested', 'confirmed', 'completed', 'cancelled', 'declined'], default: 'requested' },
   date: { type: String, required: true },
   time: { type: String, required: true },
-  notes: { type: String, default: '' }
+  notes: { type: String, default: '', maxlength: 500 }
 }, { versionKey: false, toJSON: { transform: (_, ret) => { delete ret._id; return ret } } })
 
 // Only active bookings reserve a slot. MongoDB enforces this even for concurrent requests.
