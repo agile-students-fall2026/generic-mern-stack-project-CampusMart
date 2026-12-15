@@ -7,11 +7,13 @@ export default function Login({ setUser }) {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState("")
+  const [loggingIn, setLoggingIn] = useState(false)
 
   async function handleSubmit(event) {
     event.preventDefault()
     setError("")
-    
+    setLoggingIn(true)
+
     try{
       const response = await axios.post("/api/auth/login", {email, password})
       //user is an email
@@ -19,6 +21,7 @@ export default function Login({ setUser }) {
     }
     catch(error){
       setError(error.response?.data?.error || "Could not login")
+      setLoggingIn(false)
     }
   }
 
@@ -51,7 +54,9 @@ export default function Login({ setUser }) {
         </p>
 
         {error && <p className="error">{error}</p>}
-        <button type="submit">Log In</button>
+        <button type="submit" disabled={loggingIn}>
+          {loggingIn ? 'Logging in…' : 'Log In'}
+        </button>
       </form>
 
       <p>
