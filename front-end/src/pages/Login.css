@@ -51,3 +51,10 @@
     text-align: right;
     font-size: 0.9em;
 }
+
+.login-hint {
+    display: block;
+    margin-top: 4px;
+    color: #617188;
+    font-size: 0.85em;
+}

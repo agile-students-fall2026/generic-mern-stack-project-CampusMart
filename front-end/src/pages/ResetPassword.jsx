@@ -65,6 +65,7 @@ export default function ResetPassword() {
             value={password} onChange={(event) => setPassword(event.target.value)}
             required
           />
+          <small className="login-hint">At least 8 characters.</small>
         </label>
 
         <label>

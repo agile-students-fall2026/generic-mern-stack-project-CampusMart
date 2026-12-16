@@ -169,6 +169,16 @@ app.get("/api/services/:id/reviews", async (req, res) => {
     res.json(reviews)
 })
 
+app.get("/api/services/:id/reviews/mine", requireAuth, async (req, res) => {
+    const id = Number(req.params.id)
+    if (!Number.isInteger(id) || id < 1) {
+        return res.status(400).json({ error: "Service id must be a positive whole number" })
+    }
+
+    const review = await Service.exists({ id, "reviews.authorId": req.user.id })
+    res.json({ alreadyReviewed: Boolean(review) })
+})
+
 app.post("/api/services/:id/reviews", requireAuth, async (req,res) => {
     const id = Number(req.params.id)
     const {rating, text} = req.body ?? {}
@@ -187,7 +197,13 @@ app.post("/api/services/:id/reviews", requireAuth, async (req,res) => {
     if (!service){
         return res.status(404).json({ error: "Service not found" })
     }
+    
+    if (service.reviews.some(review => review.authorId?.equals(req.user.id))) {
+        return res.status(409).json({ error: "You already reviewed this service." })
+    }
+
     service.reviews.push({
+        authorId: req.user.id,
         rating,
         text: text.trim()
     })
@@ -200,7 +216,14 @@ app.post("/api/services/:id/reviews", requireAuth, async (req,res) => {
     service.numReviews = service.reviews.length
     service.rating = total/service.numReviews
 
-    await service.save()
+    try {
+        await service.save()
+    } catch (error) {
+        if (error instanceof mongoose.Error.VersionError) {
+            return res.status(409).json({ error: "Reviews changed. Refresh and try again." })
+        }
+        throw error
+    }
 
     res.status(201).json({rating: service.rating, numReviews: service.numReviews})
 
@@ -277,11 +300,21 @@ app.post("/api/services", upload.array("photos", 1), newServiceRules, async (req
     newService.status = "Active"
     newService.recent = true
     newService.featured = false
-    newService.availability = {
-        days: [],
-        startTime: "",
-        endTime: ""
+    let availability
+    try {
+        availability = typeof req.body.availability === "string" ? JSON.parse(req.body.availability) : req.body.availability
+    } catch {
+        return res.status(400).json({ error: "Availability is required." })
     }
+    const validTime = value => typeof value === "string" && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value)
+    const minutes = value => { const [h, m] = value.split(":").map(Number); return h * 60 + m }
+    if (!availability || !Array.isArray(availability.days) || !availability.days.length ||
+        availability.days.some(day => !["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"].includes(day)) ||
+        !validTime(availability.startTime) || !validTime(availability.endTime) ||
+        minutes(availability.endTime) - minutes(availability.startTime) < 30) {
+        return res.status(400).json({ error: "Select valid availability of at least 30 minutes." })
+    }
+    newService.availability = { days: [...new Set(availability.days)], startTime: availability.startTime, endTime: availability.endTime }
     if (req.files && req.files.length > 0) {
         newService.workSample = "/api/uploads/" + req.files[0].filename
     }

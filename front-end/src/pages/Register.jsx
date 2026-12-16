@@ -21,7 +21,7 @@ export default function Register() {
 
     try {
       await axios.post('/api/auth/register', { email, password })
-      navigate('/login')
+      navigate('/login', { state: { message: 'Account created. Log in to continue.' } })
     } catch (error) {
       setError(error.response?.data?.error || "Could not create your account.")
     }
@@ -64,11 +64,11 @@ export default function Register() {
         {/* display an error if could not create account */}
         {error && <p className="error">{error}</p>}
 
-        <button type="submit">Create Account</button>
+        <button type="submit">Create account</button>
       </form>
 
       <p>
-        already have an account? <Link to="/login">Log in</Link>
+        Already have an account? <Link to="/login">Log in</Link>
       </p>
     </section>
   )

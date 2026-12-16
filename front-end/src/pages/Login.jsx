@@ -1,9 +1,11 @@
 import { useState } from 'react'
-import { Link } from 'react-router'
+import { Link, useLocation } from 'react-router'
 import axios from "axios"
 import './Login.css'
 
 export default function Login({ setUser }) {
+  const location = useLocation()
+  const message = location.state?.message
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState("")
@@ -20,7 +22,7 @@ export default function Login({ setUser }) {
       setUser(response.data.user)
     }
     catch(error){
-      setError(error.response?.data?.error || "Could not login")
+      setError(error.response?.data?.error || "Could not log in.")
       setLoggingIn(false)
     }
   }
@@ -29,6 +31,7 @@ export default function Login({ setUser }) {
     <section className="login-card">
       <h1>Log in</h1>
       <p>Welcome to CampusMart</p>
+      {message && !error && <p className="success" role="status">{message}</p>}
 
       <form className="login-form" onSubmit={handleSubmit}>
         <label>
@@ -55,12 +58,12 @@ export default function Login({ setUser }) {
 
         {error && <p className="error">{error}</p>}
         <button type="submit" disabled={loggingIn}>
-          {loggingIn ? 'Logging in…' : 'Log In'}
+          {loggingIn ? 'Logging in…' : 'Log in'}
         </button>
       </form>
 
       <p>
-        need an account? <Link to="/register">Create an account</Link>
+        Need an account? <Link to="/register">Create an account</Link>
       </p>
     </section>
   )
