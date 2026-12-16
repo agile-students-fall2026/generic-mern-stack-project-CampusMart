@@ -63,8 +63,7 @@ const filterQuery = fields => query(fields).optional({ values: "falsy" })
     .not().isArray().withMessage("Each search filter can only be given once").bail()
 
 const serviceFilterRules = [
-    filterQuery("category")
-        .isIn(categories).withMessage("Category does not exist"),
+    filterQuery("category").isString().trim(),
     filterQuery(["minPrice", "maxPrice"])
         .isFloat({ min: 0 }).withMessage("Prices must be nonnegative numbers").toFloat(),
     filterQuery("maxPrice")
@@ -221,7 +220,14 @@ const listingRules = () => [
         .trim()
         .isLength({ max: 1000 }).withMessage("Description must be at most 1000 characters"),
     body("category")
-        .isIn(categories).withMessage("Category does not exist"),
+        .isString().withMessage("Category is required").bail()
+        .trim()
+        .isLength({ min: 1, max: 30}).withMessage("Category must be between 1 and 30 characters")
+        .matches(/^[\p{L}\p{N} &'-]+$/u).withMessage("Category can only contain letters, numbers, spaces, &, ' and -")
+        .customSanitizer(async category => {
+            const existing = (await getCategories()).find(c => c.toLowerCase() === category.toLowerCase())
+            return existing ?? category
+        }),
     body("price")
         .not().isArray().withMessage("Price should be a nonnegative number").bail()
         .isFloat({ min: 0 }).withMessage("Price should be a nonnegative number").bail()
