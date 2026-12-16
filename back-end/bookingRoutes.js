@@ -3,12 +3,27 @@ const Booking = require('./models/Booking')
 const Service = require('./Service')
 const Profile = require('./models/Profile')
 const passport = require('passport')
+
 const router = express.Router()
+const { findOrCreateProfile } = require('./profileStore')
+const requireAuth = passport.authenticate('jwt', { session: false })
 
 const editable = ['requested', 'confirmed']
 const weekdays = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
 
 router.use(passport.authenticate('jwt', { session: false }))
+
+router.use(requireAuth, async (req, res, next) => {
+  req.profile = await findOrCreateProfile(req.user)
+  next()
+})
+
+const withRole = (booking, role) => ({...booking.toJSON(), role})
+const roleOf = async (booking, profile) => {
+  if (booking.clientId === profile.id) return 'client'
+  const service = await getService(booking.serviceId)
+  return service?.userId === profile.id ? 'provider' : null
+}
 
 router.use(async (req, res, next) => {
   const profile = await Profile.findOne({ user: req.user.id })
@@ -77,7 +92,7 @@ const isTaken = (serviceId, date, time, excludeId) =>
 router.patch('/services/:serviceId/availability', async (req, res) => {
   const service = await getService(req.params.serviceId)
   if (!service) return res.status(404).json({ error: 'Service not found.' })
-  if (service.userId !== req.bookingProfile.id) return res.status(403).json({ error: 'Not your service.' })
+  if (service.userId !== req.bookingProfile.id) return res.status(403).json({ error: 'Only the provider can change availability.' })
 
   const { days, startTime, endTime } = req.body || {}
   if (!Array.isArray(days) || !days.length || days.some(d => !weekdays.includes(d)) ||
@@ -114,23 +129,18 @@ router.get('/availability', async (req, res) => {
 })
 
 router.get('/', async (req, res) => {
-  const profile = req.bookingProfile
-  const owned = await Service.find({ userId: profile.id })
-  const bookings = await Booking.find({
-    $or: [
-      { customerId: profile.id },
-      { serviceId: { $in: owned.map(s => String(s.id)) }, customerId: { $exists: true, $ne: null } }
-    ]
-  })
-  res.json(await Promise.all(bookings.map(async b => present(b, await getService(b.serviceId), profile))))
+  const myServiceIds = (await Service.find({ 
+    userId: req.profile.id 
+  }).distinct('id')).map()
+  const bookings = await Booking.find({ $or: [{ clientId: req.profile.id }, { serviceId: { $in: myServiceIds } }] })
+  res.json(bookings.map(b => withRole(b, b.clientId === req.profile.id ? 'client' : 'provider')))
 })
 
 router.get('/:id', async (req, res) => {
   const booking = await Booking.findOne({ id: req.params.id })
-  if (!booking) return res.status(404).json({ error: 'Booking not found.' })
-  const service = await getService(booking.serviceId)
-  if (!roleFor(booking, service, req.bookingProfile)) return res.status(404).json({ error: 'Booking not found.' })
-  res.json(await present(booking, service, req.bookingProfile))
+  const role = booking && await roleOf(booking, req.profile)
+  if (!role) return res.status(404).json({ error: 'Booking not found.' })
+  res.json(withRole(booking, role))
 })
 
 router.post('/', async (req, res) => {
