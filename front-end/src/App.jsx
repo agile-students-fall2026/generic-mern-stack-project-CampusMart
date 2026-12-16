@@ -58,11 +58,13 @@ function App() {
     return () => { ignore = true; setProfile(null) }
   }, [user])
 
-  const updateService = (id, changes) => {
-    setServices(previous => previous.map(s => s.id === id ? { ...s, ...changes } : s))
-    if (changes.availability) {
-      axios.patch(`/api/bookings/services/${id}/availability`, changes.availability).catch(console.error)
+  const updateService = async (id, changes) => {
+    const { title, description, category, price, priceUnit, status, availability } = changes
+    await axios.patch(`/api/services/${id}`, { title, description, category, price, priceUnit, status })
+    if (availability) {
+      await axios.patch(`/api/bookings/services/${id}/availability`, availability)
     }
+    setServices(previous => previous.map(s => s.id === id ? { ...s, ...changes } : s))
   }
   const removeService = id => setServices(services.filter(s => s.id !== id))
   const [bookings, setBookings] = useState([])

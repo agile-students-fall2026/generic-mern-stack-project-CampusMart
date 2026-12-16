@@ -1,17 +1,21 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import axios from 'axios'
 import { Link, useNavigate, useParams } from 'react-router'
-import categories from '../categories.json'
 import Header from './Header'
 import './Profile.css'
 import './EditProfile.css'
 import './EditListing.css'
 
 const DAY_OPTIONS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
+const OTHER = '__other__'
 
 const PRICE_UNIT_OPTIONS = [
-    { value: 'item', label: 'Per item' },
+    { value: '30 minutes', label: 'Per 30 minutes' },
     { value: 'hour', label: 'Per hour' },
+    { value: 'day', label: 'Per day' },
+    { value: 'week', label: 'Per week' },
     { value: 'session', label: 'Per session' },
+    { value: 'item', label: 'Per item' },
 ]
 
 function EditListingForm({ service, updateService, removeService }) {
@@ -27,6 +31,17 @@ function EditListingForm({ service, updateService, removeService }) {
     const [startTime, setStartTime] = useState(service.availability.startTime)
     const [endTime, setEndTime] = useState(service.availability.endTime)
     const [error, setError] = useState('')
+    const [categories, setCategories] = useState([])
+    const [customCategory, setCustomCategory] = useState('')
+
+    useEffect(() => {
+        axios.get('/api/categories')
+            .then(response => setCategories(response.data))
+            .catch(() => setCategories([]))
+    }, [])
+
+    // show the listing's own category even before the list loads
+    const categoryOptions = categories.includes(service.category) ? categories : [service.category, ...categories]
 
     function handleSampleChange(event) {
         const file = event.target.files[0]
@@ -39,7 +54,18 @@ function EditListingForm({ service, updateService, removeService }) {
         setDays(days.includes(day) ? days.filter(d => d !== day) : [...days, day])
     }
 
-    function handleSubmit(event) {
+    async function saveChanges(changes) {
+        try {
+            await updateService(service.id, changes)
+            setError('')
+            return true
+        } catch (err) {
+            setError(err.response?.data?.error ?? "Couldn't save your listing.")
+            return false
+        }
+    }
+
+    async function handleSubmit(event) {
         event.preventDefault()
         if (!title.trim()) {
             setError('Enter a service title.')
@@ -53,9 +79,14 @@ function EditListingForm({ service, updateService, removeService }) {
             setError('End time must be after start time.')
             return
         }
-        updateService(service.id, {
+        const finalCategory = category === OTHER ? customCategory.trim() : category
+        if (!finalCategory) {
+            setError('Enter a category.')
+            return
+        }
+        const saved = await saveChanges({
             title: title.trim(),
-            category,
+            category: finalCategory,
             description: description.trim(),
             price: Number(price),
             priceUnit,
@@ -66,11 +97,11 @@ function EditListingForm({ service, updateService, removeService }) {
                 endTime,
             },
         })
-        navigate('/profile/services')
+        if (saved) navigate('/profile/services')
     }
 
     function togglePaused() {
-        updateService(service.id, { status: service.status === 'Paused' ? 'Active' : 'Paused' })
+        saveChanges({ status: service.status === 'Paused' ? 'Active' : 'Paused' })
     }
 
     function removeListing() {
@@ -91,9 +122,22 @@ function EditListingForm({ service, updateService, removeService }) {
             <label className="edit-profile-field">
                 <span>Category</span>
                 <select value={category} onChange={event => setCategory(event.target.value)}>
-                    {categories.map(option => <option key={option} value={option}>{option}</option>)}
+                    {categoryOptions.map(option => <option key={option} value={option}>{option}</option>)}
+                    <option value={OTHER}>Other...</option>
                 </select>
             </label>
+
+            {category === OTHER && (
+                <label className="edit-profile-field">
+                    <span>New category</span>
+                    <input
+                        value={customCategory}
+                        onChange={event => setCustomCategory(event.target.value)}
+                        maxLength={30}
+                        required
+                    />
+                </label>
+            )}
 
             <label className="edit-profile-field">
                 <span>Description</span>

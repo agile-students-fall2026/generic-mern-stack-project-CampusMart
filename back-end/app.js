@@ -10,13 +10,14 @@ const passport = require("passport")
 const { jwtStrategy, sessionCookieName } = require("./config/jwt-config")
 const { uploadsFolder } = require("./config/uploads")
 const path = require("path")
-const categories = require("./categories.json")
 const { SORT_OPTIONS, sortServices } = require("./serviceSort")
 const { DAYS, TIMES_OF_DAY, filterServices } = require("./serviceFilter")
 
 const User = require("./models/User")
 
 const Profile = require("./models/Profile")
+
+const PRICE_UNITS = ["30 minutes", "hour", "day", "week", "session", "item"]
 
 const app = express()
 
@@ -61,8 +62,7 @@ const filterQuery = fields => query(fields).optional({ values: "falsy" })
     .not().isArray().withMessage("Each search filter can only be given once").bail()
 
 const serviceFilterRules = [
-    filterQuery("category")
-        .isIn(categories).withMessage("Category does not exist"),
+    filterQuery("category").isString().trim(),
     filterQuery(["minPrice", "maxPrice"])
         .isFloat({ min: 0 }).withMessage("Prices must be nonnegative numbers").toFloat(),
     filterQuery("maxPrice")
@@ -75,6 +75,26 @@ const serviceFilterRules = [
     filterQuery("time")
         .isIn(Object.keys(TIMES_OF_DAY)).withMessage(`Time must be one of: ${Object.keys(TIMES_OF_DAY).join(", ")}`)
 ]
+
+const defaultCategories = require("./categories.json")
+
+// built-in categories plus any custom category a listing alr uses
+async function getCategories() {
+    const services = await Service.find().lean()
+    const byLowercase = new Map(defaultCategories.map(category => 
+    [category.toLowerCase(), category]
+    ))
+    for (const { category } of services) {
+        if (category && !byLowercase.has(category.toLowerCase())) {
+            byLowercase.set(category.toLowerCase(), category)
+        }
+    }
+    return [...byLowercase.values()].sort((a, b) => a.localeCompare(b))
+}
+
+app.get("/api/categories", async (req, res) => {
+    res.json(await getCategories())
+})
 
 app.get("/api/services", serviceFilterRules, async(req, res) => {
     const errors = validationResult(req)
@@ -189,7 +209,7 @@ app.post("/api/services/:id/reviews", requireAuth, async (req,res) => {
 app.use("/api/profile", require("./profileRoutes"))
 
 // checks a new listing before it is saved; works for both JSON and multipart form data
-const newServiceRules = [
+const listingRules = () => [
     body("title")
         .isString().withMessage("Title is required").bail()
         .trim()
@@ -199,16 +219,33 @@ const newServiceRules = [
         .trim()
         .isLength({ max: 1000 }).withMessage("Description must be at most 1000 characters"),
     body("category")
-        .isIn(categories).withMessage("Category does not exist"),
-    body("userId")
-        .isInt({ min: 1 }).withMessage("User does not exist").bail()
-        .toInt(),
+        .isString().withMessage("Category is required").bail()
+        .trim()
+        .isLength({ min: 1, max: 30}).withMessage("Category must be between 1 and 30 characters")
+        .matches(/^[\p{L}\p{N} &'-]+$/u).withMessage("Category can only contain letters, numbers, spaces, &, ' and -")
+        .customSanitizer(async category => {
+            const existing = (await getCategories()).find(c => c.toLowerCase() === category.toLowerCase())
+            return existing ?? category
+        }),
     body("price")
         .not().isArray().withMessage("Price should be a nonnegative number").bail()
         .isFloat({ min: 0 }).withMessage("Price should be a nonnegative number").bail()
         .toFloat(),
     body("priceUnit").optional({ values: "falsy" })
-        .isIn(["hour", "session", "item"]).withMessage("Price unit must be hour, session or item")
+        .isIn(PRICE_UNITS).withMessage(`Price unit must be one of: ${PRICE_UNITS.join(", ")}`)
+]
+
+const newServiceRules = [
+    ...listingRules(),
+    body("userId")
+        .isInt({ min: 1 }).withMessage("User does not exist").bail()
+        .toInt()
+]
+
+const updateServiceRules = [
+    ...listingRules().map(rule => rule.optional()),
+    body("status").optional()
+        .isIn(["Active", "Paused"]).withMessage("Status must be Active or Paused")
 ]
 
 app.post("/api/services", upload.array("photos", 1), newServiceRules, async (req, res) => {
@@ -253,6 +290,41 @@ app.post("/api/services", upload.array("photos", 1), newServiceRules, async (req
     responseService.provider = user.full_name
     res.json(responseService)
     // console.log(req.files)
+})
+
+app.patch("/api/services/:id", requireAuth, updateServiceRules, async (req, res) => {
+    const id = Number(req.params.id)
+
+    if (!Number.isInteger(id) || id < 1) {
+        return res.status(400).json({ error: "Service id must be a positive whole number" })
+    }
+
+    const errors = validationResult(req)
+    if (!errors.isEmpty()) {
+        return res.status(400).json({ error: errors.array()[0].msg })
+    }
+
+    const changes = matchedData(req, { locations: ["body"] })
+    if (Object.keys(changes).length === 0) {
+        return res.status(400).json({ error: "No listing changes were sent" })
+    }
+
+    const service = await Service.findOne({ id }).lean()
+    if (!service) {
+        return res.status(404).json({ error: "Service not found" })
+    }
+
+    const profile = await Profile.findOne({ user: req.user.id })
+    if (!profile || profile.id !== service.userId) {
+        return res.status(403).json({ error: "You can only edit your own listings" })
+    }
+
+    const updatedService = await Service.findOneAndUpdate(
+        { id },
+        { $set: changes },
+        { returnDocument: "after", runValidators: true }
+    ).lean()
+    res.json({ ...updatedService, provider: profile.full_name })
 })
 
 //Registration routes
@@ -347,10 +419,6 @@ app.get("/api/auth/me", requireAuth, (req, res) => {
         res.json({ user: { email: req.user.email } })
     }
 )
-
-app.get("/api/categories", (req, res) => {
-    res.json(categories)
-})
 
 app.use("/api/bookings", require("./bookingRoutes"))
 
