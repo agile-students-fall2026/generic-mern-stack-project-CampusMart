@@ -1,13 +1,15 @@
 import { expect } from 'chai'
 import { request } from 'chai-http'
-import express from 'express'
-import bookingRoutes from '../bookingRoutes.js'
+import app from '../app.js'
+import jwt from 'jsonwebtoken'
+import Profile from '../models/Profile.js'
 import Booking from '../models/Booking.js'
 import Service from '../Service.js'
 
-const app = express()
-app.use(express.json())
-app.use('/api/bookings', bookingRoutes)
+const userId = '507f1f77bcf86cd799439011'
+let cookie
+const auth = () => request.execute(app)
+
 
 const api = '/api/bookings'
 const validBooking = {
@@ -18,9 +20,17 @@ const validBooking = {
 }
 
 describe('Booking API validation', function () {
-  let originalFindService
+  let originalFindService, originalFindProfile, previousSecret
+  before(() => {
+    previousSecret = process.env.JWT_SECRET
+    process.env.JWT_SECRET = 'booking-test-secret'
+    cookie = `campusmart_session=${jwt.sign({ email: 'test@nyu.edu' }, process.env.JWT_SECRET, { subject: userId, expiresIn: 3600 })}`
+  })
+  after(() => { if (previousSecret === undefined) delete process.env.JWT_SECRET; else process.env.JWT_SECRET = previousSecret })
 
   beforeEach(() => {
+    originalFindProfile = Profile.findOne
+    Profile.findOne = async () => ({ id: 1 })
     originalFindService = Service.findOne
     Service.findOne = async () => {
       throw new Error('Unexpected database access')
@@ -28,11 +38,16 @@ describe('Booking API validation', function () {
   })
 
   afterEach(() => {
+    Profile.findOne = originalFindProfile
     Service.findOne = originalFindService
   })
 
+  it('rejects unauthenticated booking access', async () => {
+    expect((await request.execute(app).get(api)).status).to.equal(401)
+  })
+
   it('rejects a missing service ID', async () => {
-    const response = await request.execute(app).post(api).send({
+    const response = await auth().post(api).set('Cookie', cookie).send({
       date: validBooking.date,
       time: validBooking.time
     })
@@ -40,7 +55,7 @@ describe('Booking API validation', function () {
   })
 
   it('rejects an invalid service ID', async () => {
-    const response = await request.execute(app).post(api).send({
+    const response = await auth().post(api).set('Cookie', cookie).send({
       ...validBooking,
       serviceId: '-1'
     })
@@ -48,7 +63,7 @@ describe('Booking API validation', function () {
   })
 
   it('rejects an invalid calendar date', async () => {
-    const response = await request.execute(app).post(api).send({
+    const response = await auth().post(api).set('Cookie', cookie).send({
       ...validBooking,
       date: '2027-02-30'
     })
@@ -56,7 +71,7 @@ describe('Booking API validation', function () {
   })
 
   it('rejects an invalid time', async () => {
-    const response = await request.execute(app).post(api).send({
+    const response = await auth().post(api).set('Cookie', cookie).send({
       ...validBooking,
       time: '25:00'
     })
@@ -64,7 +79,7 @@ describe('Booking API validation', function () {
   })
 
   it('rejects non-string booking notes', async () => {
-    const response = await request.execute(app).post(api).send({
+    const response = await auth().post(api).set('Cookie', cookie).send({
       ...validBooking,
       notes: 123
     })
@@ -72,14 +87,14 @@ describe('Booking API validation', function () {
   })
 
   it('rejects an availability request without a date', async () => {
-    const response = await request.execute(app).get(`${api}/availability`).query({
+    const response = await auth().get(`${api}/availability`).set('Cookie', cookie).query({
       serviceId: validBooking.serviceId
     })
     expect(response.status).to.equal(400)
   })
 
   it('rejects an availability request with an invalid date', async () => {
-    const response = await request.execute(app).get(`${api}/availability`).query({
+    const response = await auth().get(`${api}/availability`).set('Cookie', cookie).query({
       serviceId: validBooking.serviceId,
       date: '2027-13-01'
     })
@@ -87,8 +102,8 @@ describe('Booking API validation', function () {
   })
 
   it('rejects an invalid provider weekday', async () => {
-    Service.findOne = async () => ({ id: 2, status: 'Active' })
-    const response = await request.execute(app).patch(`${api}/services/2/availability`).send({
+    Service.findOne = async () => ({ id: 2, userId: 1, status: 'Active' })
+    const response = await auth().patch(`${api}/services/2/availability`).set('Cookie', cookie).send({
       days: ['InvalidDay'],
       startTime: '16:00',
       endTime: '19:00'
@@ -97,8 +112,8 @@ describe('Booking API validation', function () {
   })
 
   it('rejects an availability end time before the start time', async () => {
-    Service.findOne = async () => ({ id: 2, status: 'Active' })
-    const response = await request.execute(app).patch(`${api}/services/2/availability`).send({
+    Service.findOne = async () => ({ id: 2, userId: 1, status: 'Active' })
+    const response = await auth().patch(`${api}/services/2/availability`).set('Cookie', cookie).send({
       days: ['Tuesday'],
       startTime: '19:00',
       endTime: '16:00'

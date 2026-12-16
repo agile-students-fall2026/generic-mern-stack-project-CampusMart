@@ -69,7 +69,13 @@ function App() {
   const removeService = id => setServices(services.filter(s => s.id !== id))
   const [bookings, setBookings] = useState([])
   useEffect(() => {
-    axios.get('/api/bookings').then(response => setBookings(response.data)).catch(console.error)
+    if (!user) return
+    let active = true
+    const refresh = () => axios.get('/api/bookings').then(response => { if (active) setBookings(response.data) }).catch(console.error)
+    refresh()
+    window.addEventListener('focus', refresh)
+    const timer = window.setInterval(refresh, 10000)
+    return () => { active = false; window.clearInterval(timer); window.removeEventListener('focus', refresh); setBookings([]) }
   }, [user])
   async function addService(service) {
     const response = await axios.post("/api/services", service)

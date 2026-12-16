@@ -6,6 +6,8 @@ import { mockServices } from "./helpers/mockServices.mjs"
 import app from "../app.js"
 import Profile from "../models/Profile.js"
 
+const availability = { days: ["Tuesday", "Thursday"], startTime: "16:00", endTime: "19:00" }
+
 describe("GET /api/services", () => {
     let restoreServices
 
@@ -40,6 +42,7 @@ describe("POST /api/services", () => {
     it("receives service data", async () => {
         const newService = {
             title: "Calculus tutoring",
+            availability,
             userId: 1,
             category: "Tutoring",
             price: 25
@@ -103,7 +106,7 @@ describe("POST /api/services", () => {
     })
 
     it("creates a service from form data without a photo", async () => {
-        const response = await request.execute(app).post("/api/services").field("title", "Calculus Tutoring").field("userId", "1").field("category", "Tutoring").field("price","25").field("priceUnit", "hour")
+        const response = await request.execute(app).post("/api/services").field("title", "Calculus Tutoring").field("userId", "1").field("category", "Tutoring").field("price","25").field("priceUnit", "hour").field("availability", JSON.stringify(availability))
 
         expect(response.status).to.equal(200)
         expect(response.body.price).to.equal(25)
@@ -112,7 +115,7 @@ describe("POST /api/services", () => {
 })
 describe("POST /api/services validation", () => {
     let restoreServices
-    const validService = { title: "Guitar lessons", userId: 1, category: "Tutoring", price: 20, priceUnit: "hour" }
+    const validService = { availability, title: "Guitar lessons", userId: 1, category: "Tutoring", price: 20, priceUnit: "hour" }
     const post = service => request.execute(app).post("/api/services").send(service)
 
     before(() => {
@@ -168,6 +171,13 @@ describe("POST /api/services validation", () => {
 
             expect(response.status, priceUnit).to.equal(200)
             expect(response.body.priceUnit).to.equal(priceUnit)
+        }
+    })
+
+    it("requires valid availability", async () => {
+        for (const value of [undefined, { ...availability, days: [] }, { ...availability, endTime: "16:15" }]) {
+            const response = await post({ ...validService, availability: value })
+            expect(response.status).to.equal(400)
         }
     })
 

@@ -8,6 +8,8 @@ export default function CreateListing({userId, addService}) {
     const navigate = useNavigate()
     const [categories, setCategories] = useState([])
     const [categoryChoice, setCategoryChoice] = useState("")
+    const [error, setError] = useState('')
+    const weekdays = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
     const OTHER = "__other__"
 
     useEffect(() => {
@@ -31,8 +33,25 @@ export default function CreateListing({userId, addService}) {
         if (categoryChoice === OTHER) {
             data.set("category", form.elements.customCategory.value.trim())
         }
-        await addService(data)
-        navigate("/profile/services")
+        const days = data.getAll('availableDays')
+        const startTime = data.get('startTime')
+        const endTime = data.get('endTime')
+        const minutes = value => { const [h, m] = value.split(':').map(Number); return h * 60 + m }
+        if (!days.length || !startTime || !endTime || minutes(endTime) - minutes(startTime) < 30) {
+            setError('Select available days and a time window of at least 30 minutes.')
+            return
+        }
+        data.delete('availableDays')
+        data.delete('startTime')
+        data.delete('endTime')
+        data.set('availability', JSON.stringify({ days, startTime, endTime }))
+        setError('')
+        try {
+            await addService(data)
+            navigate('/profile/services')
+        } catch (err) {
+            setError(err.response?.data?.error || 'Unable to create listing.')
+        }
     }
 
     return (
@@ -100,6 +119,16 @@ export default function CreateListing({userId, addService}) {
                     <span>Service photo (optional)</span>
                     <input type="file" name="photos" accept="image/*" />
                 </label>
+                <fieldset className="edit-profile-field">
+                    <legend>Available days (required)</legend>
+                    {weekdays.map(day => <label key={day} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                        <input style={{ width: 'auto' }} type="checkbox" name="availableDays" value={day} />{day}
+                    </label>)}
+                    <label>Start time <input type="time" name="startTime" required /></label>
+                    <label>End time <input type="time" name="endTime" required /></label>
+                    <p>New York time. Bookings use 30-minute slots.</p>
+                </fieldset>
+                {error && <p role="alert" style={{ color: 'red' }}>{error}</p>}
                 <button className="profile-button" type="submit">Create listing</button>
             </form>
         </>

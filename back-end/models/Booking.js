@@ -3,6 +3,7 @@ const { randomUUID } = require('node:crypto')
 
 const bookingSchema = new mongoose.Schema({
   id: { type: String, default: randomUUID, required: true, unique: true },
+  customerId: { type: Number, index: true },
   serviceId: { type: String, required: true },
   status: { type: String, enum: ['requested', 'confirmed', 'completed', 'cancelled', 'declined'], default: 'requested' },
   date: { type: String, required: true },

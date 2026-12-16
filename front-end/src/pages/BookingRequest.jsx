@@ -49,7 +49,7 @@ export default function BookingRequest({ bookings = [], addBooking, updateBookin
     })
     return () => { active = false }
   }, [timesKey, requestServiceId, date, previousId])
-  if (bookingId && (!previous || !['requested', 'confirmed'].includes(previous.status))) return <p>This booking cannot be rescheduled.</p>
+  if (bookingId && (!previous || previous.role !== 'customer' || !['requested', 'confirmed'].includes(previous.status))) return <p>This booking cannot be rescheduled.</p>
   if (!service) return <p>Service not found.</p>
   if (!bookingId && !profile) return <p>Loading profile...</p>
   if (!bookingId && isOwnService) return <div className="booking-content">
@@ -90,7 +90,7 @@ export default function BookingRequest({ bookings = [], addBooking, updateBookin
       <div className="booking-form-field"><span>Time</span><button className="booking-button" type="button" onClick={() => setShowTimes(true)} disabled={submitting || !isOfferedDay(date) || loadingTimes}>{loadingTimes ? 'Loading...' : time || 'Choose available time'}</button></div>
       <label className="booking-form-field"><span>Notes for provider</span><textarea className="booking-input" maxLength={maxNotesLength} disabled={submitting} value={notes} onChange={e => setNotes(e.target.value)} /></label>
       <p className="booking-note">{notes.length}/{maxNotesLength} characters</p>
-      <p className="booking-note">Demo only: this request will not be sent to the provider.</p>
+      <p className="booking-note">Your request will appear in the provider’s received bookings.</p>
       <button className="booking-button primary" disabled={submitting || !isOfferedDay(date) || !availableTimes.includes(time) || notes.length > maxNotesLength}>{submitting ? 'Saving...' : previous ? 'Save new time' : 'Send booking request'}</button>
       <Link className="booking-button" to={previous ? `/bookings/${previous.id}` : `/services/${service.id}`}>Cancel</Link>
     </form>
