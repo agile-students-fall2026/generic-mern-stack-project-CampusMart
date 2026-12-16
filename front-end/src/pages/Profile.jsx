@@ -52,6 +52,8 @@ export default function Profile(props) {
       <h1>{profile1["full_name"]}</h1>
       <img className="profile-photo" src={profile1["profile_picture"]} alt="Profile" />
       <h3>{profile1["university"]}</h3>
+      {profile1["major"] && <p>Major: {profile1["major"]}</p>}
+      {profile1["contact"] && <p>Contact: {profile1["contact"]}</p>}
       <p>{profile1["email"]}</p>
       <p>{profile1["bio"]}</p>
       <Link className="profile-button" to="/profile/edit">Edit Profile</Link>

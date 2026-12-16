@@ -54,6 +54,24 @@ describe("/api/profile", () => {
         expect(update.mock.calls[0].arguments[1]).to.deep.equal({ $set: { bio: "New bio" } })
     })
 
+    it("saves a major and contact info", async () => {
+        const update = mock.method(Profile, "findOneAndUpdate", async (_filter, { $set }) => new Profile($set))
+        const response = await request.execute(app)
+            .patch("/api/profile/me").set("Cookie", cookie)
+            .send({ major: " Computer Science ", contact: "@brian.nyu" })
+
+        expect(response.status).to.equal(200)
+        expect(update.mock.calls[0].arguments[1]).to.deep.equal({ $set: { major: "Computer Science", contact: "@brian.nyu" } })
+    })
+
+    it("rejects a major that is too long", async () => {
+        const response = await request.execute(app)
+            .patch("/api/profile/me").set("Cookie", cookie)
+            .send({ major: "x".repeat(101) })
+
+        expect(response.status).to.equal(400)
+    })
+
     it("rejects a blank name", async () => {
         const response = await request.execute(app)
             .patch("/api/profile/me").set("Cookie", cookie)
