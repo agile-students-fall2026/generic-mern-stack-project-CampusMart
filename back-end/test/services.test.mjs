@@ -70,16 +70,12 @@ describe("POST /api/services", () => {
     })
 
     it("rejects a service with an invalid category", async () => {
-        const newService = {
-            title: "Baking Cookies",
-            userId: 1,
-            category: "Cooking",
-            price: 25
+        for (const category of ["", "x".repeat(31), "<script>"]) {
+            const response = await request.execute(app).post("/api/services")
+                .send({ title: "Baking Cookies", userId: 1, category, price: 25 })
+
+            expect(response.status, JSON.stringify(category)).to.equal(400)
         }
-
-        const response = await request.execute(app).post("/api/services").send(newService)
-
-        expect(response.status).to.equal(400)
     })
 
     it("rejects a service with an invalid userId", async () => {

@@ -1,6 +1,5 @@
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
-import categories from '../categories.json'
 import Header from './Header'
 import './Profile.css'
 import './EditProfile.css'

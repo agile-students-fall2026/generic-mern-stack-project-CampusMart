@@ -118,7 +118,6 @@ describe("GET /api/services filters", () => {
 
     it("rejects invalid filter values", async () => {
         const invalidQueries = [
-            { category: "Cooking" },
             { minPrice: "-5" },
             { maxPrice: "cheap" },
             { minPrice: "50", maxPrice: "10" },

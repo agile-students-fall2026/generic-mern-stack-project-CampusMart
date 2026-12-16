@@ -10,7 +10,6 @@ const passport = require("passport")
 const { jwtStrategy, sessionCookieName } = require("./config/jwt-config")
 const { uploadsFolder } = require("./config/uploads")
 const path = require("path")
-const categories = require("./categories.json")
 const { SORT_OPTIONS, sortServices } = require("./serviceSort")
 const { DAYS, TIMES_OF_DAY, filterServices } = require("./serviceFilter")
 
@@ -420,10 +419,6 @@ app.get("/api/auth/me", requireAuth, (req, res) => {
         res.json({ user: { email: req.user.email } })
     }
 )
-
-app.get("/api/categories", (req, res) => {
-    res.json(categories)
-})
 
 app.use("/api/bookings", require("./bookingRoutes"))
 

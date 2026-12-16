@@ -28,7 +28,9 @@ export default function CreateListing({userId, addService}) {
         data.set("description", form.elements.description.value.trim())
         data.set("userId", userId)
         
-        if (categoryChoice === OTHER)
+        if (categoryChoice === OTHER) {
+            data.set("category", form.elements.customCategory.value.trim())
+        }
         await addService(data)
         navigate("/profile/services")
     }
