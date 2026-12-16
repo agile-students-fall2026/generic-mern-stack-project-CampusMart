@@ -1,6 +1,5 @@
 import { useState, useEffect } from 'react'
 import axios from 'axios'
-// import categories from '../categories.json'
 // import services from '../services.json'
 import ServiceCard from './ServiceCard'
 import Header from './Header'

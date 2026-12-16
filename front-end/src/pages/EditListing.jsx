@@ -1,12 +1,10 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import axios from 'axios'
 import { Link, useNavigate, useParams } from 'react-router'
 import Header from './Header'
 import './Profile.css'
 import './EditProfile.css'
 import './EditListing.css'
-import { useEffect, useState } from 'react'
-import axios from 'axios'
-import { Link, useNavigate, useParams } from 'react-router'
 
 const DAY_OPTIONS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
 const OTHER = '__other__'
@@ -124,9 +122,22 @@ function EditListingForm({ service, updateService, removeService }) {
             <label className="edit-profile-field">
                 <span>Category</span>
                 <select value={category} onChange={event => setCategory(event.target.value)}>
-                    {categories.map(option => <option key={option} value={option}>{option}</option>)}
+                    {categoryOptions.map(option => <option key={option} value={option}>{option}</option>)}
+                    <option value={OTHER}>Other...</option>
                 </select>
             </label>
+
+            {category === OTHER && (
+                <label className="edit-profile-field">
+                    <span>New category</span>
+                    <input
+                        value={customCategory}
+                        onChange={event => setCustomCategory(event.target.value)}
+                        maxLength={30}
+                        required
+                    />
+                </label>
+            )}
 
             <label className="edit-profile-field">
                 <span>Description</span>
