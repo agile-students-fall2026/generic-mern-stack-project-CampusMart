@@ -69,8 +69,7 @@ npm run dev
 
 The server will be available at http://localhost:3000. To run it without automatic restarts, use `npm start` instead of `npm run dev`.
 
-MONGODB_URI=your_mongodb_atlas_connection_string
-JWT_SECRET=your_jwt_secret
+### Front-end
 
 In a second terminal, run:
 
@@ -132,23 +131,12 @@ Keep `NODE_ENV` unset until the site is served over HTTPS: in production mode, s
   - `DROPLET_SSH_KEY`: a private key whose public key is in the Droplet's `~/.ssh/authorized_keys`
   - `DROPLET_APP_FOLDER` (optional): where the repository is cloned on the Droplet, `CampusMart` by default
 
-### Restart the backend
+### Redeploying by hand
+
+CD redeploys automatically after every merge to `master`. To redeploy by hand, run this on the Droplet:
+
 ```bash
-cd ~/generic-mern-stack-project-CampusMart
-git pull origin master
-
-cd front-end
-npm install
-npm run build
-
-cd ../back-end
-npm install
-pm2 restart campusmart --update-env
+cd ~/CampusMart
+git fetch origin master && git checkout -B master origin/master
+docker compose up -d --build
 ```
-
-## Live Deployment
-
-CampusMart is deployed on a DigitalOcean Droplet.
-
-[Access CampusMart](http://104.248.5.102:3000)
-
