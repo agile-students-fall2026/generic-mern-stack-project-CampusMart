@@ -31,7 +31,7 @@ const minutes = t => {
 const timeLabel = t =>
   `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`
 
-const getService = id => validId(id) ? Service.findOne({ id: Number(id) }).lean() : null
+const getService = id => validId(id) ? Service.findOne({ id: Number(id) }) : null
 
 const isFuture = (date, time) => {
   const now = new Intl.DateTimeFormat('sv-SE', {
@@ -115,7 +115,7 @@ router.get('/availability', async (req, res) => {
 
 router.get('/', async (req, res) => {
   const profile = req.bookingProfile
-  const owned = await Service.find({ userId: profile.id }).lean()
+  const owned = await Service.find({ userId: profile.id })
   const bookings = await Booking.find({
     $or: [
       { customerId: profile.id },
