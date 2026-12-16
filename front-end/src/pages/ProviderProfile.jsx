@@ -25,6 +25,8 @@ export default function ProviderProfile({ services }) {
       <h1>{provider.full_name}</h1>
       <img className="profile-photo" src={provider.profile_picture} alt={provider.full_name} />
       <h3>{provider.university}</h3>
+      {provider.major && <p>Major: {provider.major}</p>}
+      {provider.contact && <p>Contact: {provider.contact}</p>}
       <h2>About</h2>
       <p>{provider.bio || 'No bio yet.'}</p>
       <h2>Services offered</h2>

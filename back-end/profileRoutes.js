@@ -75,6 +75,12 @@ const profileRules = [
     body("university").optional()
         .isString().withMessage("University must be text.").bail()
         .trim().isLength({ min: 1, max: 100 }).withMessage("Enter a university of up to 100 characters."),
+    body("major").optional()
+        .isString().withMessage("Major must be text.").bail()
+        .trim().isLength({ max: 100 }).withMessage("Keep your major to 100 characters."),
+    body("contact").optional()
+        .isString().withMessage("Contact info must be text.").bail()
+        .trim().isLength({ max: 100 }).withMessage("Keep your contact info to 100 characters."),
     body("bio").optional()
         .isString().withMessage("Bio must be text.").bail()
         .trim().isLength({ max: 500 }).withMessage("Keep your bio to 500 characters.")
@@ -118,8 +124,8 @@ router.get("/:id", requireAuth, async (req, res) => {
         if (!profile) return res.status(404).json({ error: "Profile not found." })
 
         // only send public fields, so no email or account id
-        const { full_name, university, bio, profile_picture } = profile
-        res.json({ id, full_name, university, bio, profile_picture })
+        const { full_name, university, major, contact, bio, profile_picture } = profile
+        res.json({ id, full_name, university, major, contact, bio, profile_picture })
     } catch {
         res.status(500).json({ error: "Could not load this profile." })
     }
