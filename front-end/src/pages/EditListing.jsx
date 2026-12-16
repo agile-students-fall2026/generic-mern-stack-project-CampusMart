@@ -4,8 +4,12 @@ import Header from './Header'
 import './Profile.css'
 import './EditProfile.css'
 import './EditListing.css'
+import { useEffect, useState } from 'react'
+import axios from 'axios'
+import { Link, useNavigate, useParams } from 'react-router'
 
 const DAY_OPTIONS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
+const OTHER = '__other__'
 
 const PRICE_UNIT_OPTIONS = [
     { value: '30 minutes', label: 'Per 30 minutes' },
@@ -29,6 +33,17 @@ function EditListingForm({ service, updateService, removeService }) {
     const [startTime, setStartTime] = useState(service.availability.startTime)
     const [endTime, setEndTime] = useState(service.availability.endTime)
     const [error, setError] = useState('')
+    const [categories, setCategories] = useState([])
+    const [customCategory, setCustomCategory] = useState('')
+
+    useEffect(() => {
+        axios.get('/api/categories')
+            .then(response => setCategories(response.data))
+            .catch(() => setCategories([]))
+    }, [])
+
+    // show the listing's own category even before the list loads
+    const categoryOptions = categories.includes(service.category) ? categories : [service.category, ...categories]
 
     function handleSampleChange(event) {
         const file = event.target.files[0]
@@ -66,9 +81,14 @@ function EditListingForm({ service, updateService, removeService }) {
             setError('End time must be after start time.')
             return
         }
+        const finalCategory = category === OTHER ? customCategory.trim() : category
+        if (!finalCategory) {
+            setError('Enter a category.')
+            return
+        }
         const saved = await saveChanges({
             title: title.trim(),
-            category,
+            category: finalCategory,
             description: description.trim(),
             price: Number(price),
             priceUnit,
