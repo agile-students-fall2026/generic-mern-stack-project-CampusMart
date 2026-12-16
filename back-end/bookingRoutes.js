@@ -1,7 +1,22 @@
 const express = require('express')
 const Booking = require('./models/Booking')
 const Service = require('./Service')
+const Profile = require('./models/Profile')
+const passport = require('passport')
 const router = express.Router()
+router.use(passport.authenticate('jwt', { session: false }))
+router.use(async (req, res, next) => {
+  const profile = await Profile.findOne({ user: req.user.id })
+  if (!profile) return res.status(403).json({ error: 'Profile required.' })
+  req.bookingProfile = profile
+  next()
+})
+const roleFor = (booking, service, profile) => booking.customerId === profile.id ? 'customer' : service?.userId === profile.id && booking.customerId != null ? 'provider' : null
+const present = async (booking, service, profile) => {
+  const role = roleFor(booking, service, profile)
+  const customer = role === 'provider' ? await Profile.findOne({ id: booking.customerId }) : null
+  return { ...booking.toJSON(), role, customerName: customer?.full_name || null }
+}
 const editable = ['requested', 'confirmed']
 const validStatuses = ['requested', 'confirmed', 'completed', 'cancelled', 'declined']
 const maxNotesLength = 500
@@ -37,15 +52,16 @@ const offeredSlots = (service, date) => {
 router.patch('/services/:serviceId/availability', async (req, res) => {
   const service = await getService(req.params.serviceId)
   if (!service) return res.status(404).json({ error: 'Service not found.' })
+  if (service.userId !== req.bookingProfile.id) return res.status(403).json({ error: 'Not your service.' })
   const { days, startTime, endTime } = req.body || {}
   if (!Array.isArray(days) || !days.length || days.some(day => !weekdays.includes(day)) ||
       !validTime(startTime) || !validTime(endTime) ||
-      minutes(startTime) >= minutes(endTime) || minutes(endTime) > 1440) {
+      minutes(endTime) - minutes(startTime) < 30 || minutes(endTime) > 1440) {
     return res.status(400).json({ error: 'Invalid service availability.' })
   }
-  service.availability = { days, startTime, endTime }
-  await service.save()
-  res.json(service.availability)
+  const availability = { days, startTime, endTime }
+  await Service.updateOne({ id: service.id, userId: req.bookingProfile.id }, { $set: { availability } }, { runValidators: true })
+  res.json(availability)
 })
 const isValidDate = value => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(`${value}T00:00:00Z`)) && new Date(`${value}T00:00:00Z`).toISOString().slice(0, 10) === value
 const activeFilter = (serviceId, date, excludeId) => ({
@@ -60,15 +76,22 @@ router.get('/availability', async (req, res) => {
   if (!validServiceId(serviceId) || !isValidDate(date) || (excludeBookingId !== undefined && typeof excludeBookingId !== 'string')) return res.status(400).json({ error: 'Valid serviceId and date (YYYY-MM-DD) are required.' })
   const service = await getService(serviceId)
   if (!service) return res.status(404).json({ error: 'Service not found.' })
-  const taken = await Booking.find(activeFilter(serviceId, date, excludeBookingId)).distinct('time')
+  const excluded = excludeBookingId && await Booking.findOne({ id: excludeBookingId, customerId: req.bookingProfile.id, serviceId: String(Number(serviceId)) })
+  const taken = await Booking.find(activeFilter(serviceId, date, excluded ? excludeBookingId : undefined)).distinct('time')
   res.json({ serviceId: String(service.id), date, slots: offeredSlots(service, date).filter(time => isFuture(date, time) && !taken.includes(time)) })
 })
 
-router.get('/', async (req, res) => res.json(await Booking.find()))
+router.get('/', async (req, res) => {
+  const owned = await Service.find({ userId: req.bookingProfile.id })
+  const bookings = await Booking.find({ $or: [{ customerId: req.bookingProfile.id }, { serviceId: { $in: owned.map(service => String(service.id)) }, customerId: { $exists: true, $ne: null } }] })
+  res.json(await Promise.all(bookings.map(async booking => present(booking, await getService(booking.serviceId), req.bookingProfile))))
+})
 router.get('/:id', async (req, res) => {
   const booking = await Booking.findOne({ id: req.params.id })
   if (!booking) return res.status(404).json({ error: 'Booking not found.' })
-  res.json(booking)
+  const service = await getService(booking.serviceId)
+  if (!roleFor(booking, service, req.bookingProfile)) return res.status(404).json({ error: 'Booking not found.' })
+  res.json(await present(booking, service, req.bookingProfile))
 })
 router.post('/', async (req, res) => {
   const { serviceId, date, time, notes = '' } = req.body || {}
@@ -79,19 +102,28 @@ router.post('/', async (req, res) => {
   if (!isFuture(date, time)) {
     return res.status(400).json({ error: 'Booking time must be in the future.' })
   }
-  if (!offeredSlots(await getService(serviceId), date).includes(time)) return res.status(400).json({ error: 'Time is not an offered slot.' })
+  const service = await getService(serviceId)
+  if (service?.userId === req.bookingProfile.id) return res.status(403).json({ error: 'You cannot book your own service.' })
+  if (!offeredSlots(service, date).includes(time)) return res.status(400).json({ error: 'Time is not an offered slot.' })
   if (await isTaken(serviceId, date, time)) return res.status(409).json({ error: 'This time slot is already booked.' })
-  const booking = await Booking.create({ serviceId: String(Number(serviceId)), status: 'requested', date, time, notes })
-  res.status(201).json(booking)
+  const booking = await Booking.create({ customerId: req.bookingProfile.id, serviceId: String(Number(serviceId)), status: 'requested', date, time, notes })
+  res.status(201).json(await present(booking, service, req.bookingProfile))
 })
 router.patch('/:id', async (req, res) => {
   const booking = await Booking.findOne({ id: req.params.id })
   if (!booking) return res.status(404).json({ error: 'Booking not found.' })
+  const service = await getService(booking.serviceId)
+  const role = roleFor(booking, service, req.bookingProfile)
+  if (!role) return res.status(404).json({ error: 'Booking not found.' })
   const changes = req.body || {}
   const keys = Object.keys(changes)
   if (!keys.length || keys.some(key => !['date', 'time', 'notes', 'status'].includes(key))) {
     return res.status(400).json({ error: 'Unsupported booking update.' })
   }
+  if (role === 'provider' && (keys.length !== 1 || changes.status !== 'confirmed' || booking.status !== 'requested')) return res.status(403).json({ error: 'Providers may only accept pending requests.' })
+  if (role === 'customer' && changes.status !== undefined && !['requested', 'cancelled'].includes(changes.status)) return res.status(403).json({ error: 'Customers cannot confirm or decline bookings.' })
+  if (role === 'customer' && changes.status === 'requested' && changes.date === undefined && changes.time === undefined) return res.status(400).json({ error: 'Select a new booking time.' })
+  if (role === 'customer' && (changes.date !== undefined || changes.time !== undefined)) changes.status = 'requested'
   if (!editable.includes(booking.status)) return res.status(409).json({ error: 'This booking cannot be changed.' })
   if (!isFuture(booking.date, booking.time)) {
     return res.status(409).json({ error: 'This booking has expired and cannot be changed.' })
@@ -109,9 +141,9 @@ router.patch('/:id', async (req, res) => {
   if ((changes.date !== undefined || changes.time !== undefined || changes.notes !== undefined) && changes.status && changes.status !== 'requested') return res.status(400).json({ error: 'Rescheduling must set status to requested.' })
   if ((changes.date !== undefined || changes.time !== undefined) && !offeredSlots(await getService(booking.serviceId), changes.date ?? booking.date).includes(changes.time ?? booking.time)) return res.status(400).json({ error: 'Time is not an offered slot.' })
   if ((changes.date !== undefined || changes.time !== undefined) && await isTaken(booking.serviceId, changes.date ?? booking.date, changes.time ?? booking.time, booking.id)) return res.status(409).json({ error: 'This time slot is already booked.' })
-  const updated = await Booking.findOneAndUpdate({ id: booking.id, status: { $in: editable }, date: booking.date, time: booking.time }, { $set: changes }, { new: true, runValidators: true })
+  const updated = await Booking.findOneAndUpdate({ id: booking.id, status: booking.status, date: booking.date, time: booking.time }, { $set: changes }, { new: true, runValidators: true })
   if (!updated) return res.status(409).json({ error: 'This booking was changed. Please try again.' })
-  res.json(updated)
+  res.json(await present(updated, service, req.bookingProfile))
 })
 router.use((error, req, res, next) => {
   if (error.code === 11000) return res.status(409).json({ error: 'This time slot is already booked.' })

@@ -277,11 +277,21 @@ app.post("/api/services", upload.array("photos", 1), newServiceRules, async (req
     newService.status = "Active"
     newService.recent = true
     newService.featured = false
-    newService.availability = {
-        days: [],
-        startTime: "",
-        endTime: ""
+    let availability
+    try {
+        availability = typeof req.body.availability === "string" ? JSON.parse(req.body.availability) : req.body.availability
+    } catch {
+        return res.status(400).json({ error: "Availability is required." })
     }
+    const validTime = value => typeof value === "string" && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value)
+    const minutes = value => { const [h, m] = value.split(":").map(Number); return h * 60 + m }
+    if (!availability || !Array.isArray(availability.days) || !availability.days.length ||
+        availability.days.some(day => !["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"].includes(day)) ||
+        !validTime(availability.startTime) || !validTime(availability.endTime) ||
+        minutes(availability.endTime) - minutes(availability.startTime) < 30) {
+        return res.status(400).json({ error: "Select valid availability of at least 30 minutes." })
+    }
+    newService.availability = { days: [...new Set(availability.days)], startTime: availability.startTime, endTime: availability.endTime }
     if (req.files && req.files.length > 0) {
         newService.workSample = "/api/uploads/" + req.files[0].filename
     }
