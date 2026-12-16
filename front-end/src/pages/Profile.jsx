@@ -7,6 +7,15 @@ import { useEffect, useState } from 'react'
 
 export default function Profile(props) {
   const profile1 = props.profile
+  const bookings = props.bookings ?? []
+  const now = new Intl.DateTimeFormat('sv-SE', {
+    timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit',
+    hour: '2-digit', minute: '2-digit', hourCycle: 'h23'
+  }).format(new Date()).replace(' ', 'T')
+  const upcomingAsClient = bookings.filter(b =>
+    b.role === 'customer' && ['requested', 'confirmed'].includes(b.status) && `${b.date}T${b.time}` > now).length
+  const pendingRequests = bookings.filter(b =>
+    b.role === 'provider' && b.status === 'requested' && `${b.date}T${b.time}` > now).length
   const [userServices, setUserServices] = useState([])
   const [loggingOut, setLoggingOut] = useState(false)
   const [logoutError, setLogoutError] = useState('')
@@ -52,8 +61,8 @@ export default function Profile(props) {
       <h2>Past Requested Services</h2>
       <h2>Manage Bookings</h2>
       <div className="profile-button-row">
-        <button className="profile-button" type="button">As client · 1 upcoming</button>
-        <button className="profile-button" type="button">As provider · 2 requests</button>
+        <Link className="profile-button" to="/bookings" state={{ view: 'mine' }}>As client · {upcomingAsClient} upcoming</Link>
+        <Link className="profile-button" to="/bookings" state={{ view: 'received' }}>As provider · {pendingRequests} requests</Link>
       </div>
     </>
   )

@@ -144,7 +144,7 @@ function App() {
             <Route path="/providers/:id" element={<ProviderProfile services={services} />} />
 
             {/* Profile page */}
-            <Route path="/profile" element={profile ? <Profile setUser={setUser} profile={profile}/> : <p>Loading...</p>} />
+            <Route path="/profile" element={profile ? <Profile setUser={setUser} profile={profile} bookings={bookings}/> : <p>Loading...</p>} />
             <Route path="/profile/edit" element={profile ? <EditProfile profile={profile} setProfile={setProfile}/> : <p>Loading...</p>}/>
             <Route path="/profile/services" element={profile ? <MyServices profile={profile} setProfile={setProfile} services={services} updateService={updateService} removeService={removeService}/> : <p>Loading...</p>}/>
             <Route path="/profile/services/:serviceId/edit" element={profile ? <EditListing profile={profile} services={services} updateService={updateService} removeService={removeService}/> : <p>Loading...</p>}/>
