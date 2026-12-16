@@ -7,6 +7,8 @@ import { useNavigate } from 'react-router'
 export default function CreateListing({userId, addService}) {
     const navigate = useNavigate()
     const [categories, setCategories] = useState([])
+    const [categoryChoice, setCategoryChoice] = useState("")
+    const OTHER = "__other__"
 
     useEffect(() => {
         async function getCategories() {
@@ -25,7 +27,8 @@ export default function CreateListing({userId, addService}) {
         data.set("title", form.elements.title.value.trim())
         data.set("description", form.elements.description.value.trim())
         data.set("userId", userId)
-
+        
+        if (categoryChoice === OTHER)
         await addService(data)
         navigate("/profile/services")
     }
@@ -52,13 +55,20 @@ export default function CreateListing({userId, addService}) {
 
                 <label className="edit-profile-field">
                     <span>Category</span>
-                    <select name="category" defaultValue="" required>
+                    <select name="category" value={categoryChoice} onChange={e => setCategoryChoice(e.target.value)} required>
                         <option value="" disabled>Choose a category</option>
                         {categories.map(category => (
                             <option key={category} value={category}>{category}</option>
                         ))}
+                        <option value={OTHER}>Other...</option>
                     </select>
                 </label>
+                {categoryChoice === OTHER && (
+                    <label className="edit-profile-field">
+                        <span>New category</span>
+                        <input name="customCategory" type="text" maxLength={30} required />
+                    </label>
+                )}
 
                 <label className='edit-profile-field'>
                     <span>
